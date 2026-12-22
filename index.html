@@ -2,8 +2,16 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>เช็กท่านั่ง | SmartPosture</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="เช็กท่านั่ง">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0f766e">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
   :root {
@@ -199,6 +207,7 @@
   .chips button { background: var(--teal-50); color: var(--teal-800); border: 1.5px solid var(--teal-200); border-radius: 99px; font-size: 14px; padding: 6px 14px }
   .chips button[aria-pressed=true] { background: var(--teal-700); color: #fff }
   #notesBox { font-size: 16px }
+  .install { display: flex; width: fit-content; margin: 14px auto 0; justify-content: center }
   .foot { text-align: center; font-size: 13px; color: var(--muted); margin-top: 12px }
   .sheet { border: 0; padding: 14px; width: min(440px, 100%); margin: auto; border-radius: 18px; color: var(--text) }
   .sheet[open] { display: grid; gap: 8px }
@@ -337,6 +346,7 @@
       </details>
     </div>
   </div>
+  <button type="button" data-install hidden class="secondary install">📲 ติดตั้งแอป</button>
   <p class="foot">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
 </main>
 
@@ -1229,5 +1239,6 @@ syncMode();
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopCamera(); });
 window.addEventListener("pagehide", stopCamera);
 </script>
+<script src="pwa.js" data-name="เช็กท่านั่ง"></script>
 </body>
 </html>
