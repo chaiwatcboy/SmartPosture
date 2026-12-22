@@ -180,7 +180,7 @@
           </div>
           <div class="badge" id="cvaBadge">
             <span class="badge-dot" id="cvaDot" style="background:#fbbf24"></span>
-            <span id="cvaVal">CVA: --°</span>
+            <span id="cvaVal">มุมหู–ไหล่: --°</span>
           </div>
           <div class="badge" id="trunkBadge">
             <span class="badge-dot" id="trunkDot" style="background:#fbbf24"></span>
@@ -219,7 +219,7 @@
         </div>
         <div class="prog-wrap">
           <div class="prog-label">
-            <span>📏 Craniovertebral Angle (CVA Norm &gt; 50°)</span>
+            <span>📏 มุมหู–ไหล่จากแนวราบ (ค่าประมาณ ไม่ใช่ CVA ที่วัดจาก C7)</span>
             <span id="cvaPct">--</span>
           </div>
           <div class="prog-track"><div class="prog-fill" id="cvaBar" style="width:0%"></div></div>
@@ -243,7 +243,7 @@
 
     <div>
       <aside class="card">
-        <h2>🔍 ผลการวินิจฉัยชีวกลศาสตร์ล่าสุด</h2>
+        <h2>🔍 ผลการประเมินท่าทางล่าสุด</h2>
         <div id="analysisResult">
           <div class="finding" style="color:var(--muted)">
             กรุณานั่งหันข้างลำตัว (Sagittal Plane) ให้เห็น หู ไหล่ สะโพก แล้วกดปุ่ม "ถ่ายภาพวิเคราะห์" หรือ "อัปโหลดภาพถ่าย"
@@ -285,6 +285,7 @@
       </aside>
     </div>
   </div>
+<p style="text-align:center;font-size:12.5px;color:var(--muted);margin-top:8px">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
 </main>
 
 <div id="alertPill">⚠️ ร่างกายอยู่ในสภาวะเสี่ยงสูง (Action Level 3) กรุณาปรับแนวกระดูกสันหลัง</div>
@@ -302,6 +303,7 @@ const scoreArc = $("scoreArc"), scoreText = $("scoreText"), alertPill = $("alert
 const overlay = $("overlayMessage"), overlayTitle = $("overlayTitle"), overlayCountdown = $("overlayCountdown"), overlaySub = $("overlaySub");
 const fileInput = $("fileInput");
 
+let imageModel = null;
 let model = null, stream = null, raf = null;
 let lastFrameTime = -1, lastScanTime = 0, isLoading = false, isFrozen = false;
 let facingMode = "user";
@@ -317,8 +319,9 @@ const EMA_ALPHA = 0.25;
 const ERGO_LIMITS = {
   NECK_RULA_1: 10,  
   NECK_RULA_2: 20,  
-  CVA_NORMAL: 50,   
-  CVA_SEVERE: 48,   
+  // มุมหู–ไหล่จากแนวราบ = 90 - มุมคอ จึงใช้เกณฑ์ที่สอดคล้องกับมุมคอ 10° / 20°
+  CVA_NORMAL: 80,
+  CVA_SEVERE: 70,
   TRUNK_UPRIGHT: 10,
   TRUNK_FLEXION: 20 
 };
@@ -355,12 +358,18 @@ function calculateTilt(pTop, pBottom) {
   return (Math.atan2(dx, dy) * 180) / Math.PI;
 }
 
-function computeErgonomicScore(neck, trunk, cva) {
-  const neckPenalty = Math.min(50, (neck / ERGO_LIMITS.NECK_RULA_2) * 50);
-  const trunkPenalty = Math.min(50, (trunk / ERGO_LIMITS.TRUNK_FLEXION) * 50);
-  const baseScore = Math.max(0, 100 - (neckPenalty * 0.55 + trunkPenalty * 0.45));
-  const cvaPenalty = cva < ERGO_LIMITS.CVA_NORMAL ? (ERGO_LIMITS.CVA_NORMAL - cva) * 1.5 : 0;
-  return Math.max(0, Math.round(baseScore - cvaPenalty));
+// หักคะแนนตามมุม: 10° = 15, 20° = 40, เกิน 20° หักเพิ่ม 2.5 ต่อองศา
+function anglePenalty(angle, low, high) {
+  if (angle <= low) return (angle / low) * 15;
+  if (angle <= high) return 15 + ((angle - low) / (high - low)) * 25;
+  return Math.min(100, 40 + (angle - high) * 2.5);
+}
+
+function computeErgonomicScore(neck, trunk) {
+  const n = anglePenalty(neck, ERGO_LIMITS.NECK_RULA_1, ERGO_LIMITS.NECK_RULA_2);
+  const t = anglePenalty(trunk, ERGO_LIMITS.TRUNK_UPRIGHT, ERGO_LIMITS.TRUNK_FLEXION);
+  // ส่วนที่แย่กว่าเป็นตัวกำหนดหลัก เพื่อไม่ให้ท่าดีอีกส่วนกลบความเสี่ยง
+  return Math.max(0, Math.round(100 - (Math.max(n, t) + Math.min(n, t) * 0.5)));
 }
 
 function analyzeViewOrientation(points) {
@@ -373,7 +382,14 @@ function analyzeViewOrientation(points) {
   return { isSagittal: true, side: leftVis >= rightVis ? "left" : "right" };
 }
 
-function extractBiomechanicalData(points, applySmooth = true) {
+const MIN_VISIBILITY = 0.5;
+function isSideVisible(points, side) {
+  const ids = side === "left" ? [7, 11, 23] : [8, 12, 24];
+  return ids.every(i => (points[i]?.visibility ?? 0) >= MIN_VISIBILITY);
+}
+
+// isLive = false สำหรับภาพอัปโหลด: ไม่ใช้ค่า Calibrate ของกล้องสด
+function extractBiomechanicalData(points, applySmooth = true, isLive = true) {
   if (!points) return null;
   const view = analyzeViewOrientation(points);
 
@@ -381,6 +397,12 @@ function extractBiomechanicalData(points, applySmooth = true) {
     viewVal.textContent = "มุมกล้อง: ด้านหน้าตรง (กรุณาหันข้าง)";
     viewDot.style.background = "#dc2626";
     return { isSagittal: false };
+  }
+
+  if (!isSideVisible(points, view.side)) {
+    viewVal.textContent = "มุมกล้อง: เห็นหู ไหล่ หรือสะโพกไม่ชัด";
+    viewDot.style.background = "#d97706";
+    return { isSagittal: false, occluded: true };
   }
 
   viewVal.textContent = `มุมกล้อง: ระนาบข้าง (${view.side === "left" ? "ซีกซ้าย" : "ซีกขวา"})`;
@@ -396,7 +418,7 @@ function extractBiomechanicalData(points, applySmooth = true) {
   let rawTrunk = calculateTilt(pts[1], pts[2]);
   let rawCva = Math.max(0, 90 - rawNeck);
 
-  if (baselineOffset) {
+  if (isLive && baselineOffset) {
     rawNeck = Math.max(0, rawNeck - baselineOffset.neck);
     rawTrunk = Math.max(0, rawTrunk - baselineOffset.trunk);
     rawCva = Math.min(90, rawCva + baselineOffset.neck);
@@ -419,7 +441,7 @@ function extractBiomechanicalData(points, applySmooth = true) {
     finalCva = smoothAngles.cva;
   }
 
-  const score = computeErgonomicScore(finalNeck, finalTrunk, finalCva);
+  const score = computeErgonomicScore(finalNeck, finalTrunk);
 
   return {
     isSagittal: true,
@@ -434,7 +456,7 @@ function extractBiomechanicalData(points, applySmooth = true) {
 function syncDashboard(neck, trunk, cva, score) {
   neckBar.style.width = Math.min(100, (neck / 30) * 100) + "%";
   trunkBar.style.width = Math.min(100, (trunk / 30) * 100) + "%";
-  cvaBar.style.width = Math.min(100, (cva / 60) * 100) + "%";
+  cvaBar.style.width = Math.min(100, (cva / 90) * 100) + "%";
   scoreBar.style.width = score + "%";
 
   const neckColor = neck <= ERGO_LIMITS.NECK_RULA_1 ? "#16a34a" : neck <= ERGO_LIMITS.NECK_RULA_2 ? "#d97706" : "#dc2626";
@@ -454,7 +476,7 @@ function syncDashboard(neck, trunk, cva, score) {
 
   neckVal.textContent = "มุมก้มคอ: " + neck.toFixed(0) + "°";
   trunkVal.textContent = "ลำตัว: " + trunk.toFixed(0) + "°";
-  cvaVal.textContent = "CVA: " + cva.toFixed(0) + "°";
+  cvaVal.textContent = "มุมหู–ไหล่: " + cva.toFixed(0) + "°";
 
   neckDot.style.background = neckColor;
   trunkDot.style.background = trunkColor;
@@ -497,25 +519,27 @@ function drawBiomechanicsSkeleton(pts, neck, trunk) {
   });
 }
 
-async function ensureModelLoaded() {
-  if (!model) {
-    setStatus("กำลังโหลด AI PoseLandmarker…");
-    const files = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-    );
-    model = await PoseLandmarker.createFromOptions(files, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-        delegate: "GPU"
-      },
-      runningMode: "VIDEO",
-      numPoses: 1,
-      minPoseDetectionConfidence: 0.5,
-      minPosePresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
-  }
+let visionFiles = null;
+async function createLandmarker(runningMode) {
+  setStatus("กำลังโหลด AI PoseLandmarker…");
+  visionFiles ??= await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  return PoseLandmarker.createFromOptions(visionFiles, {
+    baseOptions: {
+      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+      delegate: "GPU"
+    },
+    runningMode,
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  });
 }
+async function ensureModelLoaded() { model ??= await createLandmarker("VIDEO"); }
+// แยกตัวตรวจภาพนิ่ง เพื่อไม่ให้การติดตามจากวิดีโอปนกับภาพที่อัปโหลด
+async function ensureImageModelLoaded() { imageModel ??= await createLandmarker("IMAGE"); }
 
 function renderLoop(now) {
   if (!stream) return;
@@ -538,7 +562,9 @@ function renderLoop(now) {
           setStatus("✅ แนวกระดูกสันหลังอยู่ในขอบเขตตรวจวัด — กดปุ่ม 'ถ่ายภาพวิเคราะห์' ได้");
         } else {
           $("snapPhotoBtn").disabled = true;
-          setStatus("⚠️ นั่งหันข้างลำตัว (Sagittal Plane) ให้เห็น หู ไหล่ สะโพก", "warn");
+          setStatus(bioData?.occluded
+            ? "⚠️ เห็นหู ไหล่ หรือสะโพกไม่ชัด กรุณาขยับสิ่งที่บัง หรือถอยกล้องออก"
+            : "⚠️ นั่งหันข้างลำตัว (Sagittal Plane) ให้เห็น หู ไหล่ สะโพก", "warn");
         }
       } else {
         $("snapPhotoBtn").disabled = true;
@@ -635,9 +661,11 @@ $("calibBtn").onclick = () => {
     clearInterval(timer);
     overlay.classList.remove("show");
 
-    if (latestLandmarks) {
+    if (!latestLandmarks) {
+      setStatus("Calibrate ไม่สำเร็จ: ไม่พบบุคคลในภาพ", "warn");
+    } else {
       const view = analyzeViewOrientation(latestLandmarks);
-      if (view.isSagittal) {
+      if (view.isSagittal && isSideVisible(latestLandmarks, view.side)) {
         const ids = view.side === "left" ? [7, 11, 23] : [8, 12, 24];
         const pts = ids.map(i => ({
           x: latestLandmarks[i].x * canvas.width,
@@ -646,10 +674,9 @@ $("calibBtn").onclick = () => {
 
         const testNeck = calculateTilt(pts[0], pts[1]);
         const testTrunk = calculateTilt(pts[1], pts[2]);
-        const testCva = Math.max(0, 90 - testNeck);
 
         // ตรวจสอบความถูกต้องตามเกณฑ์ Neutral Posture ของ ISO 11226 และ RULA Level 1
-        if (testNeck > 12 || testTrunk > 10 || testCva < 48) {
+        if (testNeck > 12 || testTrunk > 10) {
           playBeep(250, 0.4);
           setStatus(`❌ Calibrate ไม่ผ่านเกณฑ์ ISO 11226: ตรวจพบคอก้ม ${testNeck.toFixed(0)}° หรือหลังค่อม ${testTrunk.toFixed(0)}° (ไม่อนุญาตให้จดจำท่าที่ผิดรูปเป็นเกณฑ์ปกติ)`, "error");
           alert("คำเตือนมาตรฐานการยศาสตร์:\nระบบไม่อนุญาตให้ Calibrate ในขณะที่คอก้มหรือหลังค่อม เนื่องจากจะทำให้ระบบจดจำสรีระที่ผิดรูปเป็นศูนย์\n\nกรุณายืดหลังตรงและมองตรงไปข้างหน้าแล้ว Calibrate ใหม่อีกครั้ง");
@@ -695,6 +722,8 @@ $("snapPhotoBtn").onclick = () => {
     if (!bioData || !bioData.isSagittal) {
       isFrozen = false;
       $("snapPhotoBtn").disabled = false;
+      $("resumeBtn").style.display = "none";
+      setStatus("⚠️ ถ่ายไม่สำเร็จ กรุณาหันข้างให้เห็น หู ไหล่ สะโพก แล้วลองใหม่", "warn");
       return;
     }
 
@@ -714,11 +743,17 @@ $("snapPhotoBtn").onclick = () => {
     syncDashboard(neck, trunk, cva, score);
     playBeep(660, 0.15);
 
-    setStatus(`📸 ถ่ายภาพและวิเคราะห์สำเร็จ! คะแนนชีวกลศาสตร์: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, CVA ${cva.toFixed(1)}°)`);
+    setStatus(`📸 ถ่ายภาพและวิเคราะห์สำเร็จ! คะแนนชีวกลศาสตร์: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, มุมหู–ไหล่ ${cva.toFixed(1)}°)`);
   }, 1000);
 };
 
 $("resumeBtn").onclick = () => {
+  if (stream) {
+    // คืนขนาดภาพของกล้อง ไม่เช่นนั้นสัดส่วนจะเพี้ยนและทำให้มุมผิด
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    smoothAngles = { neck: null, trunk: null, cva: null };
+  }
   isFrozen = false;
   $("resumeBtn").style.display = "none";
   if (stream) $("snapPhotoBtn").disabled = false;
@@ -732,17 +767,23 @@ fileInput.onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
 
-  await ensureModelLoaded();
+  try {
+    await ensureImageModelLoaded();
+  } catch (err) {
+    setStatus("โหลด AI ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่: " + err.message, "error");
+    return;
+  }
 
   const img = new Image();
+  img.onerror = () => setStatus("❌ เปิดไฟล์ภาพนี้ไม่ได้", "error");
   const reader = new FileReader();
 
   reader.onload = ev => {
     img.onload = () => {
-      // หยุดกล้องถ้าเปิดอยู่
+      // พักภาพสดไว้ถ้าเปิดกล้องอยู่ (ลูปยังทำงาน จึงกดสแกนต่อได้)
       if (stream) {
-        cancelAnimationFrame(raf);
         isFrozen = true;
+        $("snapPhotoBtn").disabled = true;
       }
       $("resumeBtn").style.display = stream ? "inline-flex" : "none";
 
@@ -751,7 +792,7 @@ fileInput.onchange = async e => {
       ctx.drawImage(img, 0, 0);
 
       // รันการตรวจจับบน Canvas
-      const result = model.detectForVideo(canvas, performance.now());
+      const result = imageModel.detect(canvas);
       const points = result.landmarks[0] || null;
 
       if (!points) {
@@ -759,9 +800,11 @@ fileInput.onchange = async e => {
         return;
       }
 
-      const bioData = extractBiomechanicalData(points, false);
+      const bioData = extractBiomechanicalData(points, false, false);
       if (!bioData || !bioData.isSagittal) {
-        setStatus("❌ รูปภาพต้องเป็นมุมมองระนาบข้าง (Sagittal Plane) เท่านั้น", "warn");
+        setStatus(bioData?.occluded
+          ? "❌ เห็นหู ไหล่ หรือสะโพกในภาพไม่ชัด กรุณาใช้ภาพที่ไม่มีสิ่งบัง"
+          : "❌ รูปภาพต้องเป็นมุมมองระนาบข้าง (Sagittal Plane) เท่านั้น", "warn");
         return;
       }
 
@@ -777,7 +820,7 @@ fileInput.onchange = async e => {
       syncDashboard(neck, trunk, cva, score);
       playBeep(660, 0.15);
 
-      setStatus(`📁 วิเคราะห์ภาพถ่ายสำเร็จ! คะแนน: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, CVA ${cva.toFixed(1)}°, ลำตัว ${trunk.toFixed(1)}°)`);
+      setStatus(`📁 วิเคราะห์ภาพถ่ายสำเร็จ! คะแนน: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, มุมหู–ไหล่ ${cva.toFixed(1)}°, ลำตัว ${trunk.toFixed(1)}°)`);
     };
     img.src = ev.target.result;
   };
@@ -793,19 +836,19 @@ function renderClinicalFindings(neck, trunk, cva, score) {
     findings.push({
       cls: "good", icon: "✅",
       title: "แนวกระดูกคอปกติ (Neutral Cervical Alignment)",
-      desc: `ค่า CVA อยู่ที่ ${cva.toFixed(1)}° และมุมก้มคอ ${neck.toFixed(1)}° สอดคล้องตามเกณฑ์ RULA ระดับ 1 ไม่เพิ่มแรงเค้นสถิตต่อข้อต่อกระดูกสันหลัง`
+      desc: `มุมก้มคอ ${neck.toFixed(1)}° อยู่ในช่วงไม่เกิน 10° ถือว่าใกล้แนวตรง`
     });
   } else if (cva >= ERGO_LIMITS.CVA_SEVERE) {
     findings.push({
       cls: "warn", icon: "⚠️",
-      title: "ความเสี่ยงเริ่มต้น: ภาวะศีรษะยื่นเล็กน้อย (Mild Forward Head)",
-      desc: `ค่า CVA ลดลงเหลือ ${cva.toFixed(1)}° และมุมก้มคอ ${neck.toFixed(1)}° กล้ามเนื้อ Suboccipital และ Upper Trapezius เริ่มรับภาระน้ำหนักเพิ่มขึ้น 2 เท่า`
+      title: "ความเสี่ยงเริ่มต้น: ก้มคอหรือศีรษะยื่นเล็กน้อย",
+      desc: `มุมก้มคอ ${neck.toFixed(1)}° (ช่วง 10–20°) กล้ามเนื้อคอด้านหลังเริ่มรับภาระมากขึ้น ควรปรับระดับจอหรือท่านั่ง`
     });
   } else {
     findings.push({
       cls: "bad", icon: "🔴",
-      title: "ความเสี่ยงสูง: ภาวะ Forward Head Posture (RULA Action Level 3-4)",
-      desc: `ค่า CVA วิกฤตที่ ${cva.toFixed(1)}° (< 48°) น้ำหนักกดทับกระดูกคอ C-Spine เทียบเท่า 18-22 กก. เสี่ยงต่อหมอนรองกระดูกคอเสื่อมและปวดศีรษะ Cervicogenic`
+      title: "ความเสี่ยงสูง: ก้มคอหรือศีรษะยื่นมาก",
+      desc: `มุมก้มคอ ${neck.toFixed(1)}° (เกิน 20°) หากค้างท่านี้นานจะเพิ่มภาระต่อคอและบ่า ควรปรับท่าทันที`
     });
   }
 
@@ -935,7 +978,8 @@ $("exportBtn").onclick = () => {
     return;
   }
   const latest = sessionHistory[0];
-  const notes = $("notesBox").value.trim() || "(ไม่มีบันทึกเพิ่มเติม)";
+  const notes = ($("notesBox").value.trim() || "(ไม่มีบันทึกเพิ่มเติม)")
+    .replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])).replace(/\n/g, "<br>");
   const reportDate = new Date().toLocaleString("th-TH");
 
   const htmlDoc = `<!doctype html><html lang="th"><head><meta charset="utf-8">
@@ -956,13 +1000,14 @@ $("exportBtn").onclick = () => {
     <img class="preview-img" src="${latest.snapshot}" alt="Posture Snapshot"/>
     <table>
       <tr><th>พารามิเตอร์ทางชีวกลศาสตร์</th><th>ค่าที่ตรวจวัดได้</th><th>ระดับความเสี่ยงตามมาตรฐานสากล</th></tr>
-      <tr><td>Craniovertebral Angle (CVA)</td><td>${latest.cva.toFixed(1)}°</td><td>${latest.cva < 48 ? "ความเสี่ยงสูง (Severe FHP)" : latest.cva < 50 ? "เฝ้าระวัง (Mild FHP)" : "เกณฑ์ปกติ"}</td></tr>
+      <tr><td>มุมหู–ไหล่จากแนวราบ (ค่าประมาณ ไม่ใช่ CVA)</td><td>${latest.cva.toFixed(1)}°</td><td>${latest.cva < ERGO_LIMITS.CVA_SEVERE ? "ความเสี่ยงสูง" : latest.cva < ERGO_LIMITS.CVA_NORMAL ? "เฝ้าระวัง" : "เกณฑ์ปกติ"}</td></tr>
       <tr><td>มุมก้มคอ (Neck Flexion: ISO 11226)</td><td>${latest.neck.toFixed(1)}°</td><td>${latest.neck > 20 ? "Action Level 3 (ความเสี่ยงสูง)" : latest.neck > 10 ? "Action Level 2 (เฝ้าระวัง)" : "Action Level 1 (ปกติ)"}</td></tr>
       <tr><td>มุมเอียงลำตัว (Trunk Flexion: RULA)</td><td>${latest.trunk.toFixed(1)}°</td><td>${latest.trunk > 20 ? "ความเสี่ยงสูง (Slouched Posture)" : latest.trunk > 10 ? "เฝ้าระวัง" : "เกณฑ์ปกติ (Upright)"}</td></tr>
       <tr><td>คะแนนชีวกลศาสตร์รวม (Ergonomic Score)</td><td colspan="2" class="score">${latest.score} / 100</td></tr>
     </table>
     <h3>📝 บันทึกทางคลินิกและการยศาสตร์</h3>
     <div class="note-box">${notes}</div>
+    <p class="meta" style="margin-top:20px">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
   </body></html>`;
 
   const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8" });
