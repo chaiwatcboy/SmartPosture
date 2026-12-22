@@ -146,6 +146,7 @@
   }
 
   /* ─── UI: เปิดเท่าที่จำเป็น ─── */
+  [hidden] { display: none !important }
   body { font-size: 15px }
   header { margin-bottom: 14px }
   header p { font-size: 15px }
@@ -164,6 +165,12 @@
   .verdict[data-level="0"] { background: #dcfce7; color: #14532d }
   .verdict[data-level="1"] { background: #fef3c7; color: #713f12 }
   .verdict[data-level="2"] { background: #fee2e2; color: #7f1d1d }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; border: 1.5px solid currentColor; border-radius: 99px; padding: 0 9px; vertical-align: 2px }
+  .tag[hidden], .checks[hidden], #calibInline[hidden] { display: none }
+  .checks { display: grid; gap: 4px; margin-top: 8px; font-size: 14px }
+  .ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px }
+  .ask .chips { margin: 0; flex-wrap: nowrap } .ask button { white-space: nowrap; font-size: 14px; padding: 6px 12px }
+  #accuracy { color: var(--muted) }
   .actions { display: flex; gap: 8px; margin-top: 12px }
   .actions button { justify-content: center; min-height: 52px; font-size: 16px; border-radius: 14px }
   .actions .primary { flex: 1 1 auto }
@@ -255,7 +262,14 @@
 
       <div id="verdict" class="verdict" hidden>
         <span id="verdictIcon" class="verdict-icon"></span>
-        <div><strong id="verdictTitle"></strong><p id="verdictTip"></p></div>
+        <div><strong id="verdictTitle"></strong> <span id="borderline" class="tag" hidden>ก้ำกึ่ง</span><p id="verdictTip"></p></div>
+      </div>
+      <div id="checks" class="checks" hidden>
+        <div class="ask"><span id="supportQ">หลังพิงพนักอยู่ไหม</span>
+          <div class="chips" role="group" aria-labelledby="supportQ">
+            <button type="button" id="supportYes" aria-pressed="false">พิงอยู่</button><button type="button" id="supportNo" aria-pressed="false">ไม่ได้พิง</button>
+          </div></div>
+        <div class="ask"><span id="accuracy"></span><button type="button" id="calibInline" class="secondary" hidden>🎯 ตั้งท่าตรง</button></div>
       </div>
 
       <div class="actions" id="actions">
@@ -276,22 +290,22 @@
         <div class="prog-wrap">
           <div class="prog-label"><span><i class="badge-dot" id="neckDot"></i> <span id="neckVal">มุมก้มคอ: --°</span></span><span id="neckPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="neckBar" style="width:0%"></div></div>
-          <small>คอเทียบกับลำตัว · RULA แบ่งที่ 10° และ 20° · ISO 11226 ยอมรับ 0–25°</small>
+          <small>คอเทียบกับลำตัว · RULA แบ่งที่ 10° และ 20° · ISO 11226:2000 ยอมรับ 0–25°</small>
         </div>
         <div class="prog-wrap">
           <div class="prog-label"><span><i class="badge-dot" id="headDot"></i> <span id="headVal">มุมศีรษะ: --°</span></span><span id="headPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="headBar" style="width:0%"></div></div>
-          <small>ศีรษะเทียบกับแนวดิ่ง · ISO 11226 ยอมรับ 0–25° · ประมาณจากหูกับไหล่ ไม่ใช่ CVA</small>
+          <small>ศีรษะเทียบกับแนวดิ่ง · ISO 11226:2000 ยอมรับ 0–25° · ประมาณจากหูกับไหล่ ไม่ใช่ CVA</small>
         </div>
         <div class="prog-wrap">
           <div class="prog-label"><span><i class="badge-dot" id="trunkDot"></i> <span id="trunkVal">ลำตัว: --°</span></span><span id="trunkPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="trunkBar" style="width:0%"></div></div>
-          <small>ลำตัวเทียบกับแนวดิ่ง · RULA และ ISO 11226 แบ่งที่ 20° และ 60°</small>
+          <small>ลำตัวเทียบกับแนวดิ่ง · RULA และ ISO 11226:2000 แบ่งที่ 20° และ 60° · RULA ให้ 1 เฉพาะเมื่อมีพนักพิงรองรับ</small>
         </div>
         <div class="prog-wrap">
           <div class="prog-label"><span>สรุปคอ–ลำตัว</span><span id="scorePct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="scoreBar" style="width:0%"></div></div>
-          <small>ดัชนี 0–100 เป็นการแปลงของแอป ไม่ใช่ค่ามาตรฐาน</small>
+          <small>ดัชนี 0–100 และค่าเผื่อ 5° เป็นของแอป ไม่ใช่ค่ามาตรฐาน · มุมจากกล้องอาจคลาดราว 10° หรือมากกว่า</small>
         </div>
       </details>
     </section>
@@ -364,7 +378,7 @@ let audioCtx = null;
 let smoothAngles = { neck: null, trunk: null, head: null };
 const EMA_ALPHA = 0.25;
 
-// เกณฑ์มุมจาก RULA (McAtamney & Corlett 1993) และ ISO 11226 / EN 1005-4
+// เกณฑ์มุมจาก RULA (McAtamney & Corlett 1993) และ ISO 11226:2000 / EN 1005-4
 const ERGO_LIMITS = {
   NECK_RULA_1: 10,
   NECK_RULA_2: 20,
@@ -383,24 +397,40 @@ function rulaNeck(a) {
   if (a < -ERGO_LIMITS.TOLERANCE) return 4; // เงยคอ
   return a <= ERGO_LIMITS.NECK_RULA_1 ? 1 : a <= ERGO_LIMITS.NECK_RULA_2 ? 2 : 3;
 }
-function rulaTrunk(a) { // เอนหลังพิงพนัก/ตั้งตรง = 1
-  return a <= ERGO_LIMITS.TOLERANCE ? 1 : a <= ERGO_LIMITS.TRUNK_LOW ? 2 : a <= ERGO_LIMITS.TRUNK_HIGH ? 3 : 4;
+// เงื่อนไขของผลที่กำลังแสดง: พิงพนักไหม (true/false/null = ยังไม่ตอบ), ตั้งท่าตรงแล้วไหม, หันข้างไม่สุดไหม
+let cond = { support: null, calibrated: false, turned: false };
+let liveSupport = null;
+let current = null; // ผลภาพนิ่งที่กำลังแสดง
+
+// ลำตัว = 1 เฉพาะเมื่อนั่งพิงพนักและไม่โน้มไปข้างหน้า ถ้ายังไม่ตอบให้คืนเป็นช่วง [1, 2]
+function rulaTrunkRange(a, support = cond.support) {
+  if (a > ERGO_LIMITS.TRUNK_HIGH) return [4, 4];
+  if (a > ERGO_LIMITS.TRUNK_LOW) return [3, 3];
+  if (a > ERGO_LIMITS.TOLERANCE || support === false) return [2, 2];
+  return support ? [1, 1] : [1, 2];
 }
+const rangeText = ([lo, hi]) => lo === hi ? String(lo) : `${lo}–${hi}`;
 // 0 = ยอมรับได้, 1 = มีเงื่อนไข (ขึ้นกับเวลาค้างท่า/ที่พยุง), 2 = ไม่แนะนำ
 const isoNeck = a => (a < -ERGO_LIMITS.TOLERANCE || a > ERGO_LIMITS.NECK_ISO) ? 2 : 0;
 // ศีรษะเอนหลังพร้อมลำตัวใช้ได้เมื่อมีที่พยุง ส่วนการเงยคอจริงตรวจใน isoNeck
 const isoHead = a => a > ERGO_LIMITS.HEAD_ISO_MAX ? 2 : (a > ERGO_LIMITS.HEAD_ISO || a < -ERGO_LIMITS.TOLERANCE) ? 1 : 0;
-const isoTrunk = a => a > ERGO_LIMITS.TRUNK_HIGH ? 2 : (a > ERGO_LIMITS.TRUNK_LOW || a < -ERGO_LIMITS.TOLERANCE) ? 1 : 0;
+const isoTrunk = (a, support = cond.support) => a > ERGO_LIMITS.TRUNK_HIGH ? 2 : (a > ERGO_LIMITS.TRUNK_LOW || (a < -ERGO_LIMITS.TOLERANCE && !support)) ? 1 : 0;
 const ISO_TEXT = ["ยอมรับได้", "มีเงื่อนไข", "ไม่แนะนำ"];
+// ISO วัดเทียบกับท่าตรงของแต่ละคน ถ้ายังไม่ได้ตั้งท่าตรงจึงยังไม่ตัดสินว่าผ่าน
+const isoText = (level, calibrated = cond.calibrated) => calibrated ? ISO_TEXT[level] : level ? "อาจเกินช่วงที่แนะนำ" : "ยังตัดสินไม่ได้";
+// เวลาค้างท่าสูงสุดเมื่อลำตัวโน้ม 20–60° โดยไม่มีที่พยุง: 4 นาที ลดเป็นเส้นตรงเหลือ 1 นาที
+const holdMinutes = a => 4 - 0.075 * (a - 20);
+const holdText = a => `${holdMinutes(a).toFixed(1).replace(/\.0$/, "")} นาที`;
 const LEVEL_COLOR = ["#16a34a", "#d97706", "#dc2626"];
 
-function assessPosture(neck, head, trunk) {
-  const neckScore = rulaNeck(neck), trunkScore = rulaTrunk(trunk);
-  const b = RULA_B[neckScore - 1][trunkScore - 1];
-  const iso = Math.max(isoNeck(neck), isoHead(head), isoTrunk(trunk));
+function assessPosture(neck, head, trunk, support = cond.support) {
+  const neckScore = rulaNeck(neck), trunkRange = rulaTrunkRange(trunk, support);
+  const bRange = trunkRange.map(t => RULA_B[neckScore - 1][t - 1]);
+  const b = bRange[1]; // ยังไม่รู้เรื่องพนักพิง ใช้ค่าที่ระวังกว่า
+  const iso = Math.max(isoNeck(neck), isoHead(head), isoTrunk(trunk, support));
   // ดัชนี 0-100 เป็นการแปลงของแอปเพื่อแสดงผล: คะแนน B 1-7 แล้วจำกัดเพดานตามผล ISO
   const index = Math.min(100 - (b - 1) * 15, [100, 70, 40][iso]);
-  return { neckScore, trunkScore, b, iso, index };
+  return { neckScore, trunkRange, bRange, b, iso, index };
 }
 
 function playBeep(freq = 490, duration = 0.15) {
@@ -441,12 +471,16 @@ const facingOf = (points, side) => points[0].x >= points[side === "left" ? 7 : 8
 
 function analyzeViewOrientation(points) {
   if (!points[11] || !points[12]) return { isSagittal: false, side: "none" };
-  const shoulderDistX = Math.abs(points[11].x - points[12].x);
-  if (shoulderDistX > 0.17) return { isSagittal: false, side: "frontal" };
+  // เทียบระยะไหล่กับความยาวไหล่–สะโพก จึงไม่ขึ้นกับระยะกล้อง (0.35 / 0.13 เป็นค่าประมาณเชิงเรขาคณิต ยังไม่ได้ทดสอบกับคนจริง)
+  const W = canvas.width, H = canvas.height;
+  const torso = Math.max(...[[11, 23], [12, 24]].map(([s, h]) => points[s] && points[h]
+    ? Math.hypot((points[s].x - points[h].x) * W, (points[s].y - points[h].y) * H) : 0));
+  const turn = torso > 0 ? Math.abs(points[11].x - points[12].x) * W / torso : 1;
+  if (turn > 0.35) return { isSagittal: false, side: "frontal" };
   
   const leftVis = (points[7]?.visibility || 0) + (points[11]?.visibility || 0) + (points[23]?.visibility || 0);
   const rightVis = (points[8]?.visibility || 0) + (points[12]?.visibility || 0) + (points[24]?.visibility || 0);
-  return { isSagittal: true, side: leftVis >= rightVis ? "left" : "right" };
+  return { isSagittal: true, turned: turn > 0.13, side: leftVis >= rightVis ? "left" : "right" };
 }
 
 const MIN_VISIBILITY = 0.5;
@@ -472,8 +506,9 @@ function extractBiomechanicalData(points, applySmooth = true, isLive = true) {
     return { isSagittal: false, occluded: true };
   }
 
-  viewVal.textContent = `มุมกล้อง: ระนาบข้าง (${view.side === "left" ? "ซีกซ้าย" : "ซีกขวา"})`;
-  viewDot.style.background = "#16a34a";
+  viewVal.textContent = view.turned ? "มุมกล้อง: หันข้างไม่สุด" : `มุมกล้อง: ด้านข้าง (${view.side === "left" ? "ซ้าย" : "ขวา"})`;
+  viewDot.style.background = view.turned ? "#d97706" : "#16a34a";
+  cond = { support: isLive ? liveSupport : null, calibrated: isLive && !!baselineOffset, turned: view.turned };
 
   const ids = view.side === "left" ? [7, 11, 23] : [8, 12, 24];
   const pts = ids.map(i => ({
@@ -541,7 +576,7 @@ function syncDashboard(neck, trunk, head, score) {
   neckPct.textContent = neck.toFixed(1) + "°";
   trunkPct.textContent = trunk.toFixed(1) + "°";
   headPct.textContent = head.toFixed(1) + "°";
-  scorePct.textContent = `RULA ส่วน B = ${a.b} · ดัชนี ${score}/100`;
+  scorePct.textContent = `RULA ส่วน B = ${rangeText(a.bRange)} · ดัชนี ${score}/100`;
 
   neckVal.textContent = "มุมก้มคอ: " + neck.toFixed(0) + "°";
   trunkVal.textContent = "ลำตัว: " + trunk.toFixed(0) + "°";
@@ -705,7 +740,8 @@ function stopCamera() {
   $("resumeBtn").style.display = "none";
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   document.body.classList.remove("has-image");
-  $("verdict").hidden = true;
+  $("verdict").hidden = $("checks").hidden = true;
+  current = null;
   setStatus("ปิดกล้องแล้ว");
 }
 
@@ -750,8 +786,8 @@ $("calibBtn").onclick = () => {
         const testHead = calculateTilt(pts[0], pts[1], facing);
         const testTrunk = calculateTilt(pts[1], pts[2], facing);
 
-        // ยอมให้ตั้งศูนย์เฉพาะท่าที่ใกล้ตั้งตรง (12° / 10° เป็นค่าที่แอปกำหนด)
-        if (Math.abs(testHead) > 12 || Math.abs(testTrunk) > 10) {
+        // เส้นหู–ไหล่ของแต่ละคนเอียงไม่เท่ากัน จึงยอมถึง 20° (ลำตัว 10°) และเตือนเมื่อเกิน 12° ทั้งหมดเป็นค่าที่แอปกำหนด
+        if (Math.abs(testHead) > 20 || Math.abs(testTrunk) > 10) {
           playBeep(250, 0.4);
           setStatus("ยังนั่งไม่ตรง จึงยังไม่ได้ตั้งค่า ยืดหลังแล้วลองใหม่", "warn");
         } else {
@@ -759,7 +795,8 @@ $("calibBtn").onclick = () => {
           baselineOffset = { head: testHead, trunk: testTrunk };
           smoothAngles = { neck: 0, trunk: 0, head: 0 };
           playBeep(880, 0.2);
-          setStatus("ตั้งท่าตรงแล้ว");
+          const calibNote = Math.abs(testHead) > 12 ? "ตั้งท่าตรงแล้ว แต่ศีรษะยังยื่นอยู่ ถ้ายืดได้อีกให้ตั้งใหม่" : "";
+          toast(calibNote || "ตั้งท่าตรงแล้ว");
         }
       } else {
         setStatus("ยังตั้งท่าตรงไม่ได้ หันข้างให้เห็นหู ไหล่ และสะโพกก่อน", "warn");
@@ -810,12 +847,12 @@ $("snapPhotoBtn").onclick = () => {
 
     const snapshot = canvas.toDataURL("image/jpeg", 0.9);
 
-    sessionHistory.unshift({ score, neck, trunk, head, ts: Date.now(), snapshot });
+    current = { score, neck, trunk, head, ts: Date.now(), snapshot, ...cond };
+    sessionHistory.unshift(current);
     if (sessionHistory.length > 10) sessionHistory.pop();
 
     renderHistory();
-    renderClinicalFindings(neck, trunk, head, score);
-    syncDashboard(neck, trunk, head, score);
+    showEntry(current);
     playBeep(660, 0.15);
 
     setStatus("ถ่ายแล้ว เลื่อนลงดูท่าที่ช่วยได้");
@@ -830,6 +867,7 @@ $("resumeBtn").onclick = () => {
     canvas.height = video.videoHeight || 480;
     smoothAngles = { neck: null, trunk: null, head: null };
   }
+  current = null;
   isFrozen = false;
   $("resumeBtn").style.display = "none";
   if (stream) $("snapPhotoBtn").disabled = false;
@@ -888,12 +926,12 @@ fileInput.onchange = async e => {
       drawBiomechanicsSkeleton(pts, neck, trunk);
 
       const snapshot = canvas.toDataURL("image/jpeg", 0.9);
-      sessionHistory.unshift({ score, neck, trunk, head, ts: Date.now(), snapshot });
+      current = { score, neck, trunk, head, ts: Date.now(), snapshot, ...cond };
+    sessionHistory.unshift(current);
       if (sessionHistory.length > 10) sessionHistory.pop();
 
       renderHistory();
-      renderClinicalFindings(neck, trunk, head, score);
-      syncDashboard(neck, trunk, head, score);
+      showEntry(current);
       playBeep(660, 0.15);
 
       setStatus("ดูรูปให้แล้ว เลื่อนลงดูท่าที่ช่วยได้");
@@ -905,6 +943,26 @@ fileInput.onchange = async e => {
 };
 
 /* ─── รายงานผลและการยศาสตร์ ─── */
+function showEntry(entry) {
+  current = entry;
+  cond = { support: entry.support, calibrated: entry.calibrated, turned: entry.turned };
+  renderClinicalFindings(entry.neck, entry.trunk, entry.head, entry.score);
+  syncDashboard(entry.neck, entry.trunk, entry.head, entry.score);
+}
+// คำตอบเรื่องพนักพิง: แตะซ้ำเพื่อยกเลิก
+function setSupport(value) {
+  const next = cond.support === value ? null : value;
+  cond.support = next;
+  if (!current || (stream && !isFrozen)) { liveSupport = next; syncSupport(); return; }
+  current.support = next;
+  current.score = assessPosture(current.neck, current.head, current.trunk).index;
+  showEntry(current);
+  renderHistory();
+}
+function syncSupport() {
+  $("supportYes").setAttribute("aria-pressed", cond.support === true);
+  $("supportNo").setAttribute("aria-pressed", cond.support === false);
+}
 function renderClinicalFindings(neck, trunk, head, score) {
   document.body.classList.add("has-result", "has-image");
   const findings = [];
@@ -915,12 +973,12 @@ function renderClinicalFindings(neck, trunk, head, score) {
 
   add(Math.max(isoNeck(neck), a.neckScore === 1 ? 0 : a.neckScore === 4 ? 2 : 1),
     a.neckScore === 4 ? "คอ: เงยไปด้านหลัง" : ["คอ: ใกล้แนวตรง", "คอ: ก้มปานกลาง", "คอ: ก้มมาก"][a.neckScore - 1],
-    `มุมคอเทียบลำตัว ${neck.toFixed(1)}° · RULA คอ = ${a.neckScore} · ISO 11226: ${ISO_TEXT[isoNeck(neck)]} (ช่วงที่ยอมรับ 0–25°)`);
-  add(isoHead(head), "ศีรษะ: " + ["อยู่ในช่วงที่ยอมรับ", head < 0 ? "เอนไปด้านหลัง" : "ก้มเกินช่วงที่ยอมรับ", "อยู่ในช่วงไม่แนะนำ"][isoHead(head)],
-    `มุมศีรษะจากแนวดิ่ง ${head.toFixed(1)}° · ISO 11226: ${ISO_TEXT[isoHead(head)]}${isoHead(head) === 1 ? " (ขึ้นกับเวลาที่ค้างท่าและที่พยุงศีรษะ)" : ""}`);
-  add(isoTrunk(trunk), trunk < -ERGO_LIMITS.TOLERANCE ? "ลำตัว: เอนไปด้านหลัง" : ["ลำตัว: อยู่ในช่วงที่ยอมรับ", "ลำตัว: โน้มไปข้างหน้า", "ลำตัว: โน้มมาก"][isoTrunk(trunk)],
-    `มุมลำตัวจากแนวดิ่ง ${trunk.toFixed(1)}° · RULA ลำตัว = ${a.trunkScore} · ISO 11226: ${ISO_TEXT[isoTrunk(trunk)]}${isoTrunk(trunk) === 1 ? (trunk < 0 ? " (ใช้ได้เมื่อมีพนักพิงรองรับ)" : " (ขึ้นกับเวลาที่ค้างท่าและที่พยุงลำตัว)") : ""}`);
-  add(a.b <= 2 ? 0 : a.b <= 4 ? 1 : 2, `คะแนน RULA ส่วน B (คอ–ลำตัว–ขา) = ${a.b}`,
+    `มุมคอเทียบลำตัว ${neck.toFixed(1)}° · RULA คอ = ${a.neckScore} · ISO 11226:2000: ${isoText(isoNeck(neck))} (ช่วงที่ยอมรับ 0–25°)`);
+  add(isoHead(head), "ศีรษะ: " + [cond.calibrated ? "อยู่ในช่วงที่ยอมรับ" : "เอียงไม่มาก", head < 0 ? "เอนไปด้านหลัง" : "ก้มเกินช่วงที่ยอมรับ", "อยู่ในช่วงไม่แนะนำ"][isoHead(head)],
+    `มุมศีรษะจากแนวดิ่ง ${head.toFixed(1)}° · ISO 11226:2000: ${isoText(isoHead(head))}${isoHead(head) === 1 ? " (ขึ้นกับเวลาที่ค้างท่าและที่พยุงศีรษะ)" : ""}`);
+  add(isoTrunk(trunk), trunk < -ERGO_LIMITS.TOLERANCE ? "ลำตัว: เอนไปด้านหลัง" : [cond.calibrated ? "ลำตัว: อยู่ในช่วงที่ยอมรับ" : "ลำตัว: เอียงไม่มาก", "ลำตัว: โน้มไปข้างหน้า", "ลำตัว: โน้มมาก"][isoTrunk(trunk)],
+    `มุมลำตัวจากแนวดิ่ง ${trunk.toFixed(1)}° · RULA ลำตัว = ${rangeText(a.trunkRange)}${a.trunkRange[0] !== a.trunkRange[1] ? " (ตอบเรื่องพนักพิงเพื่อให้ชัดขึ้น)" : ""} · ISO 11226:2000: ${isoText(isoTrunk(trunk))}${isoTrunk(trunk) === 1 ? (trunk < 0 ? " (ใช้ได้เมื่อมีพนักพิงรองรับ)" : ` (ถ้าไม่มีที่พยุง ค้างท่านี้ได้ราว ${holdText(trunk)})`) : ""}`);
+  add(a.b <= 2 ? 0 : a.b <= 4 ? 1 : 2, `คะแนน RULA ส่วน B (คอ–ลำตัว–ขา) = ${rangeText(a.bRange)}`,
     "คิดจากคอและลำตัว โดยถือว่าเท้าวางพื้นมั่นคง ไม่มีการบิดหรือเอียงข้าง ยังไม่ใช่คะแนน RULA รวม เพราะไม่ได้ประเมินแขน ข้อมือ แรง และการใช้กล้ามเนื้อ");
 
   $("analysisResult").innerHTML = findings.map(f => `
@@ -939,14 +997,14 @@ function renderTherapeuticProgram(neck, trunk, head) {
   exercises.push({
     name: "🙆 เก็บคาง (Chin Tuck)",
     target: "ฝึกกล้ามเนื้อคอมัดลึก",
-    desc: "เก็บคางถอยหลังในแนวระนาบ ไม่ก้มหรือเงยหน้า ค้างไว้ 5 วินาที × 10 ครั้ง เพื่อคืนแนวดัดโค้งกระดูกคอ"
+    desc: "เก็บคางถอยหลังในแนวระนาบ ไม่ก้มหรือเงยหน้า ค้างไว้ 5 วินาที × 10 ครั้ง หยุดถ้ารู้สึกเจ็บหรือชา"
   });
 
   if (neck > ERGO_LIMITS.NECK_RULA_1 || head > ERGO_LIMITS.HEAD_ISO) {
     exercises.push({
       name: "🙂 เอียงคอยืดบ่า",
       target: "คลายบ่าและคอด้านหลัง",
-      desc: "เอียงศีรษะ 45 องศาไปทางด้านข้าง ใช้มือประคองศีรษะเบาๆ ค้างไว้ 20 วินาที × 3 เซต เพื่อลดแรงกดทับท้ายทอย"
+      desc: "เอียงศีรษะ 45 องศาไปทางด้านข้าง ใช้มือประคองศีรษะเบาๆ ค้างไว้ 20 วินาที × 3 เซต สลับสองข้าง"
     });
     exercises.push({
       name: "🖥️ ปรับระดับจอ",
@@ -959,7 +1017,7 @@ function renderTherapeuticProgram(neck, trunk, head) {
     exercises.push({
       name: "🚪 ยืดอกกับกรอบประตู",
       target: "คลายกล้ามเนื้อหน้าอก",
-      desc: "กางแขนทาบกรอบประตู ก้าวขาไปข้างหน้าเพื่อเปิดหน้าอก ค้างไว้ 20-30 วินาที เพื่อแก้ไขภาวะไหล่ห่อ "
+      desc: "กางแขนทาบกรอบประตู ก้าวขาไปข้างหน้าเพื่อเปิดหน้าอก ค้างไว้ 20-30 วินาที ให้รู้สึกตึงสบายๆ"
     });
     exercises.push({
       name: "🪑 แอ่นหลังส่วนบนบนเก้าอี้",
@@ -1009,8 +1067,7 @@ function renderHistory() {
         canvas.width = img.width;
         canvas.height = img.height;
         ctx.drawImage(img, 0, 0);
-        renderClinicalFindings(entry.neck, entry.trunk, entry.head, entry.score);
-        syncDashboard(entry.neck, entry.trunk, entry.head, entry.score);
+        showEntry(entry);
         setStatus("กำลังดูผลเดิม");
       };
       img.src = entry.snapshot;
@@ -1036,7 +1093,7 @@ $("exportBtn").onclick = () => {
   const reportDate = new Date().toLocaleString("th-TH");
 
   const htmlDoc = `<!doctype html><html lang="th"><head><meta charset="utf-8">
-    <title>Biomechanical Ergonomics Assessment Report</title>
+    <title>รายงานเช็กท่านั่ง</title>
     <style>
       body{font-family:sans-serif;padding:32px;max-width:760px;margin:auto;color:#1e293b;line-height:1.6}
       h1{color:#0f766e;border-bottom:2px solid #ccfbf1;padding-bottom:8px;font-size:22px}
@@ -1048,20 +1105,22 @@ $("exportBtn").onclick = () => {
       .score{font-size:22px;font-weight:bold;color:#0f766e}
       .note-box{background:#f8fafc;padding:14px;border-radius:8px;border-left:4px solid #0d9488;font-size:14px}
     </style></head><body>
-    <h1>📋 รายงานผลการประเมินชีวกลศาสตร์การยศาสตร์ (Ergonomics Clinical Report)</h1>
-    <div class="meta">วันเวลาที่ตรวจวัด: ${reportDate} | สถาปัตยกรรม: AI Vision Pose Estimation (Sagittal Plane)</div>
+    <h1>📋 รายงานเช็กท่านั่ง</h1>
+    <div class="meta">วันเวลาที่ตรวจวัด: ${reportDate} | ประมาณมุมจากภาพด้านข้าง</div>
     <img class="preview-img" src="${latest.snapshot}" alt="Posture Snapshot"/>
     <table>
-      <tr><th>พารามิเตอร์ทางชีวกลศาสตร์</th><th>ค่าที่ตรวจวัดได้</th><th>ระดับความเสี่ยงตามมาตรฐานสากล</th></tr>
-      <tr><td>มุมศีรษะจากแนวดิ่ง (ประมาณจากหู–ไหล่)</td><td>${latest.head.toFixed(1)}°</td><td>ISO 11226: ${ISO_TEXT[isoHead(latest.head)]}</td></tr>
-      <tr><td>มุมก้มคอเทียบลำตัว</td><td>${latest.neck.toFixed(1)}°</td><td>RULA คอ = ${rulaNeck(latest.neck)} · ISO 11226: ${ISO_TEXT[isoNeck(latest.neck)]}</td></tr>
-      <tr><td>มุมลำตัวจากแนวดิ่ง</td><td>${latest.trunk.toFixed(1)}°</td><td>RULA ลำตัว = ${rulaTrunk(latest.trunk)} · ISO 11226: ${ISO_TEXT[isoTrunk(latest.trunk)]}</td></tr>
-      <tr><td>RULA ส่วน B (คอ–ลำตัว–ขา)</td><td>${assessPosture(latest.neck, latest.head, latest.trunk).b}</td><td>ไม่ใช่คะแนน RULA รวม</td></tr>
+      <tr><th>รายการ</th><th>ค่าประมาณ</th><th>เทียบเกณฑ์</th></tr>
+      <tr><td>มุมศีรษะจากแนวดิ่ง (ประมาณจากหู–ไหล่)</td><td>${latest.head.toFixed(1)}°</td><td>ISO 11226:2000: ${isoText(isoHead(latest.head), latest.calibrated)}</td></tr>
+      <tr><td>มุมก้มคอเทียบลำตัว</td><td>${latest.neck.toFixed(1)}°</td><td>RULA คอ = ${rulaNeck(latest.neck)} · ISO 11226:2000: ${isoText(isoNeck(latest.neck), latest.calibrated)}</td></tr>
+      <tr><td>มุมลำตัวจากแนวดิ่ง</td><td>${latest.trunk.toFixed(1)}°</td><td>RULA ลำตัว = ${rangeText(rulaTrunkRange(latest.trunk, latest.support))} · ISO 11226:2000: ${isoText(isoTrunk(latest.trunk, latest.support), latest.calibrated)}</td></tr>
+      <tr><td>RULA ส่วน B (คอ–ลำตัว–ขา)</td><td>${rangeText(assessPosture(latest.neck, latest.head, latest.trunk, latest.support).bRange)}</td><td>ไม่ใช่คะแนน RULA รวม</td></tr>
+      <tr><td>พิงพนัก</td><td colspan="2">${latest.support === true ? "พิงอยู่" : latest.support === false ? "ไม่ได้พิง" : "ไม่ได้ระบุ"}</td></tr>
+      <tr><td>เทียบกับท่าตรงของผู้ถูกวัด</td><td colspan="2">${latest.calibrated ? "ใช่" : "ไม่ใช่ (ค่าประมาณหยาบ)"}${latest.turned ? " · หันข้างไม่สุด" : ""}</td></tr>
       <tr><td>ดัชนีของแอป</td><td colspan="2" class="score">${latest.score} / 100</td></tr>
     </table>
-    <h3>📝 บันทึกทางคลินิกและการยศาสตร์</h3>
+    <h3>📝 บันทึกอาการ</h3>
     <div class="note-box">${notes}</div>
-    <p class="meta" style="margin-top:20px">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
+    <p class="meta" style="margin-top:20px">มุมแต่ละค่าอาจคลาดได้ราว 10° หรือมากกว่า ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
   </body></html>`;
 
   const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8" });
@@ -1095,15 +1154,30 @@ function toast(text, undo) {
 function verdictOf(neck, head, trunk) {
   const n = rulaNeck(neck), nl = Math.max(isoNeck(neck), n === 1 ? 0 : n === 4 ? 2 : 1), tl = isoTrunk(trunk);
   if (tl >= nl && tl > 0) return trunk < 0
-    ? [1, "เอนหลังอยู่", "ใช้ได้ถ้ามีพนักพิงรองรับหลังและศีรษะ"]
-    : [tl, tl === 2 ? "ตัวโน้มไปข้างหน้ามาก" : "ตัวโน้มไปข้างหน้า", "เลื่อนเก้าอี้เข้าหาโต๊ะ แล้วพิงพนัก"];
+    ? [1, "เอนหลังอยู่", "ใช้ได้เมื่อมีพนักพิงรองรับหลังและศีรษะ"]
+    : [tl, tl === 2 ? "ตัวโน้มไปข้างหน้ามาก" : "ตัวโน้มไปข้างหน้า",
+       "เลื่อนเก้าอี้เข้าหาโต๊ะ แล้วพิงพนัก" + (tl === 1 ? ` ถ้าไม่มีที่พยุง ไม่ควรค้างเกินราว ${holdText(trunk)}` : "")];
   if (n === 4) return [2, "เงยคออยู่", "ลดจอลง หรือขยับเข้าใกล้จออีกนิด"];
   if (nl > 0) return [nl, nl === 2 ? "ก้มคอมากไป" : "ก้มคอเล็กน้อย", "ยกจอให้ขอบบนอยู่ราวระดับสายตา"];
+  if (isoHead(head) > 0 && head < 0) return [1, "ศีรษะเอนไปด้านหลัง", "ใช้ได้เมื่อมีที่รองศีรษะ"];
   if (isoHead(head) > 0) return [1, "ศีรษะเอียงจากแนวตรง", "ตั้งศีรษะให้หูอยู่เหนือไหล่"];
-  return [0, "ท่านี้ดีแล้ว", "อย่าลืมลุกขยับตัวเป็นระยะ"];
+  return [0, "ท่านี้ดีแล้ว", "เปลี่ยนท่าหรือพักสั้นๆ เป็นระยะ"];
+}
+// ก้ำกึ่ง: ถ้ามุมคลาดไป 5° แล้วระดับผลเปลี่ยน
+function isBorderline(neck, head, trunk) {
+  const level = verdictOf(neck, head, trunk)[0], d = ERGO_LIMITS.TOLERANCE;
+  return [-d, d].some(e => verdictOf(neck + e, head + e, trunk)[0] !== level || verdictOf(neck, head, trunk + e)[0] !== level);
 }
 function showVerdict(neck, head, trunk) {
   const [level, title, tip] = verdictOf(neck, head, trunk);
+  $("borderline").hidden = !isBorderline(neck, head, trunk);
+  $("checks").hidden = false;
+  syncSupport();
+  const live = !!stream && !isFrozen;
+  $("accuracy").textContent = (cond.turned ? "หันข้างไม่สุด มุมอาจเพี้ยนเพิ่ม · " : "") + (cond.calibrated
+    ? "มุมอาจคลาดได้ราว 10°"
+    : live ? "ค่าประมาณหยาบ ยังไม่ได้เทียบกับท่าตรงของคุณ" : "ค่าประมาณหยาบ รูปนี้ไม่ได้เทียบกับท่าตรงของคุณ");
+  $("calibInline").hidden = !live || cond.calibrated;
   $("verdict").hidden = false;
   $("verdict").dataset.level = level;
   $("verdictIcon").textContent = ["✅", "⚠️", "🔴"][level];
@@ -1122,6 +1196,10 @@ $("moreBtn").onclick = () => sheet.showModal();
 $("closeSheet").onclick = () => sheet.close();
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 ["calibBtn", "switchCamera", "stop"].forEach(id => $(id).addEventListener("click", () => sheet.close()));
+
+$("supportYes").onclick = () => setSupport(true);
+$("supportNo").onclick = () => setSupport(false);
+$("calibInline").onclick = () => $("calibBtn").click();
 
 $("noteChips").addEventListener("click", e => {
   const chip = e.target.closest("button");
