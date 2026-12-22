@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ระบบวิเคราะห์ชีวกลศาสตร์การยศาสตร์ (Ergonomics & Posture AI)</title>
+<title>เช็กท่านั่ง | SmartPosture</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
   :root {
@@ -144,13 +144,81 @@
     .grid { grid-template-columns: 1fr }
     body { padding: 12px }
   }
+
+  /* ─── UI: เปิดเท่าที่จำเป็น ─── */
+  body { font-size: 15px }
+  header { margin-bottom: 14px }
+  header p { font-size: 15px }
+  :focus-visible { outline: 3px solid #0ea5e9; outline-offset: 2px }
+  button { min-height: 44px; font-size: 15px }
+  .cam-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #a7d8cf; font-size: 14px; text-align: center; padding: 16px }
+  body:not([data-mode=idle]) .cam-empty, body.has-image .cam-empty { display: none }
+  body[data-mode=idle]:not(.has-image) .live-only { display: none }
+  #status { background: none; color: var(--muted); font-weight: 500; font-size: 14px; padding: 6px 2px; min-height: 32px }
+  #status.warn { padding: 9px 12px } #status.error { padding: 9px 12px }
+  .verdict { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; margin-top: 6px; min-height: 74px }
+  .verdict[hidden] { display: none }
+  .verdict strong { font-size: 19px; line-height: 1.3 }
+  .verdict p { font-size: 14px; margin-top: 2px }
+  .verdict-icon { font-size: 26px }
+  .verdict[data-level="0"] { background: #dcfce7; color: #14532d }
+  .verdict[data-level="1"] { background: #fef3c7; color: #713f12 }
+  .verdict[data-level="2"] { background: #fee2e2; color: #7f1d1d }
+  .actions { display: flex; gap: 8px; margin-top: 12px }
+  .actions button { justify-content: center; min-height: 52px; font-size: 16px; border-radius: 14px }
+  .actions .primary { flex: 1 1 auto }
+  .actions .icon { flex: 0 0 52px; font-size: 22px; padding: 0 }
+  body[data-mode=idle] #snapPhotoBtn, body[data-mode=idle] #moreBtn, body[data-mode=live] #start, body[data-mode=frozen] #start, body[data-mode=frozen] #snapPhotoBtn, body[data-mode=live] #uploadPhotoBtn { display: none }
+  body:not(.has-result) .result-only { display: none }
+  .keys { display: none; font-size: 12.5px; color: var(--muted); margin-top: 10px }
+  kbd { background: #e6f4f1; border: 1px solid var(--teal-200); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 12px }
+  @media (hover: hover) and (pointer: fine) { .keys { display: block } }
+  details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--teal-800); font-weight: 600; font-size: 14.5px; list-style: none }
+  details summary::-webkit-details-marker { display: none }
+  details summary::after { content: "▾"; margin-left: auto; transition: transform .2s }
+  details[open] summary::after { transform: rotate(180deg) }
+  details summary h2 { margin: 0 !important }
+  details.card { padding-block: 8px } details.card[open] { padding-bottom: 20px }
+  .more { margin-top: 8px }
+  .more small, .hint { color: var(--muted); font-size: 12.5px }
+  .readout { display: flex; align-items: center; gap: 6px; font-size: 13.5px; margin-bottom: 10px }
+  .prog-label { font-size: 14px }
+  .badge-dot { display: inline-block; background: #94a3b8 }
+  #stretchList li, #analysisResult { font-size: 14.5px }
+  .link { background: none; color: var(--muted); padding: 0 8px; font-weight: 500 }
+  .link:hover:not(:disabled) { background: none; color: var(--bad); transform: none }
+  .hist-chip { min-width: 56px; min-height: 48px } .hist-chip .chip-time { font-size: 12px } .hist-chip .chip-score { font-size: 16px }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px }
+  .chips button { background: var(--teal-50); color: var(--teal-800); border: 1.5px solid var(--teal-200); border-radius: 99px; font-size: 14px; padding: 6px 14px }
+  .chips button[aria-pressed=true] { background: var(--teal-700); color: #fff }
+  #notesBox { font-size: 16px }
+  .foot { text-align: center; font-size: 13px; color: var(--muted); margin-top: 12px }
+  .sheet { border: 0; padding: 14px; width: min(440px, 100%); margin: auto; border-radius: 18px; color: var(--text) }
+  .sheet[open] { display: grid; gap: 8px }
+  .sheet::backdrop { background: rgba(6, 30, 26, .5) }
+  .sheet > button, .sheet .row { background: #f3faf8; color: var(--teal-900); min-height: 54px; border-radius: 12px; padding: 8px 14px; display: flex; gap: 12px; align-items: center; text-align: left; font-size: 15.5px; font-weight: 600 }
+  .sheet .danger { color: #991b1b; background: #fee2e2 }
+  .sheet .secondary { justify-content: center; background: var(--teal-100) }
+  .sheet small { display: block; font-weight: 400; font-size: 13px; color: var(--muted) }
+  .sheet .row span { flex: 1 } .sheet select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1.5px solid var(--teal-200); background: #fff }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: .2s; background: #132e2a; color: #fff; border-radius: 12px; padding: 6px 8px 6px 16px; display: flex; align-items: center; gap: 10px; font-size: 14.5px; z-index: 120; min-height: 48px; max-width: calc(100vw - 24px) }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto }
+  .toast button { background: none; color: #5eead4; padding: 0 10px }
+  #alertPill { bottom: auto; top: 14px; right: 50%; transform: translate(50%, -90px); white-space: nowrap; font-size: 14.5px }
+  #alertPill.show { transform: translate(50%, 0) }
+  @media (max-width: 800px) {
+    body { padding: 12px 12px 104px }
+    .actions { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid var(--teal-100); z-index: 50 }
+    .sheet { margin: auto auto 0; border-radius: 18px 18px 0 0; max-width: 100%; padding-bottom: calc(14px + env(safe-area-inset-bottom)) }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 </style>
 </head>
-<body>
+<body data-mode="idle">
 <main>
   <header>
-    <h1>ระบบวิเคราะห์ชีวกลศาสตร์การยศาสตร์และท่าทางอัจฉริยะ</h1>
-    <p>สแกนระนาบข้างลำตัว (Sagittal Plane) • จำแนกเกณฑ์สากล RULA & ISO 11226 • ตรวจสอบภาพถ่าย</p>
+    <h1>เช็กท่านั่ง</h1>
+    <p>นั่งหันข้างให้กล้อง ให้เห็นหู ไหล่ และสะโพก</p>
   </header>
 
   <div class="grid">
@@ -159,7 +227,14 @@
         <video id="video" autoplay muted playsinline></video>
         <canvas id="canvas" width="640" height="480"></canvas>
 
-        <svg class="score-ring" id="scoreRingSvg" viewBox="0 0 64 64" aria-hidden="true">
+        <div class="cam-empty" id="camEmpty" aria-hidden="true">
+          <svg viewBox="0 0 120 120" width="112" height="112" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="58" cy="22" r="11"/><path d="M56 36 L52 76 L82 78 L82 106"/><path d="M54 48 L74 62 L90 58"/><path d="M38 42 L38 84 L70 84 M42 84 L40 108 M68 84 L70 108" stroke="#2f5f57"/>
+          </svg>
+          <span>วางกล้องด้านข้าง ห่างราว 1.5–2 เมตร</span>
+        </div>
+
+        <svg class="score-ring live-only" id="scoreRingSvg" viewBox="0 0 64 64" aria-hidden="true">
           <circle cx="32" cy="32" r="26" fill="rgba(0,0,0,0.5)" stroke="rgba(255,255,255,0.15)" stroke-width="4"/>
           <circle id="scoreArc" cx="32" cy="32" r="26"
             fill="none" stroke="#16a34a" stroke-width="5"
@@ -169,126 +244,99 @@
             font-size="15" font-weight="900" fill="white">--</text>
         </svg>
 
-        <div class="angle-overlay">
-          <div class="badge" id="viewBadge">
-            <span class="badge-dot" id="viewDot" style="background:#fbbf24"></span>
-            <span id="viewVal">มุมกล้อง: กำลังตรวจสอบ</span>
-          </div>
-          <div class="badge" id="neckBadge">
-            <span class="badge-dot" id="neckDot" style="background:#fbbf24"></span>
-            <span id="neckVal">มุมก้มคอ: --°</span>
-          </div>
-          <div class="badge" id="headBadge">
-            <span class="badge-dot" id="headDot" style="background:#fbbf24"></span>
-            <span id="headVal">มุมศีรษะ: --°</span>
-          </div>
-          <div class="badge" id="trunkBadge">
-            <span class="badge-dot" id="trunkDot" style="background:#fbbf24"></span>
-            <span id="trunkVal">ลำตัว: --°</span>
-          </div>
-        </div>
-
         <div id="overlayMessage">
-          <p id="overlayTitle" style="font-size:16px;font-weight:700">จัดท่าตั้งต้น (Neutral Posture)</p>
+          <p id="overlayTitle" style="font-size:16px;font-weight:700"></p>
           <div id="overlayCountdown">3</div>
-          <p id="overlaySub" style="font-size:12.5px;opacity:.85">กรุณานั่งหลังตรง มองตรงระนาบสายตา</p>
+          <p id="overlaySub" style="font-size:14px;opacity:.85"></p>
         </div>
       </div>
 
-      <div class="btn-row">
-        <button id="start">📷 เปิดกล้อง</button>
-        <button id="snapPhotoBtn" class="action-btn" disabled>📸 ถ่ายภาพวิเคราะห์</button>
-        <button id="uploadPhotoBtn" class="secondary">📁 อัปโหลดภาพถ่าย</button>
+      <div id="status" role="status" aria-live="polite">เปิดกล้อง หรือเลือกรูปด้านข้างของคุณ</div>
+
+      <div id="verdict" class="verdict" hidden>
+        <span id="verdictIcon" class="verdict-icon"></span>
+        <div><strong id="verdictTitle"></strong><p id="verdictTip"></p></div>
+      </div>
+
+      <div class="actions" id="actions">
+        <button id="start" class="primary">📷 เปิดกล้อง</button>
+        <button id="snapPhotoBtn" class="primary" disabled>📸 ถ่ายแล้วดูผล</button>
+        <button id="resumeBtn" class="primary" style="display:none">▶ กลับไปกล้องสด</button>
+        <button id="uploadPhotoBtn" class="secondary">🖼 เลือกรูป</button>
+        <button id="moreBtn" class="secondary icon" aria-label="ตัวเลือกเพิ่มเติม" aria-haspopup="dialog">⋯</button>
         <input type="file" id="fileInput" accept="image/*" style="display:none">
-        
-        <button id="calibBtn" class="secondary" disabled>🎯 Calibrate ท่าตั้งต้น</button>
-        <button id="resumeBtn" class="secondary" style="display:none">▶ สแกนกล้องสดต่อ</button>
-        <button id="switchCamera" class="secondary" disabled>🔄 สลับกล้อง</button>
-        <button id="stop" class="danger" disabled>⏹ ปิดกล้อง</button>
       </div>
+      <p class="keys">คีย์ลัด: <kbd>Space</kbd> เปิดกล้อง / ถ่าย / กลับไปสด · <kbd>U</kbd> เลือกรูป · <kbd>F</kbd> สลับกล้อง · <kbd>C</kbd> ตั้งท่าตรง · <kbd>Esc</kbd> ปิดกล้อง</p>
 
-      <div id="status" role="status" aria-live="polite">พร้อมทำงาน — กรุณาเปิดกล้อง หรือเลือกอัปโหลดภาพถ่ายด้านข้าง</div>
-
-      <div style="margin-top:14px">
+      <details class="more" id="numbers">
+        <summary>ดูมุมและเกณฑ์ที่ใช้</summary>
+        <div class="readout">
+          <span class="badge-dot" id="viewDot" style="background:#94a3b8"></span><span id="viewVal">มุมกล้อง: ยังไม่เริ่ม</span>
+        </div>
         <div class="prog-wrap">
-          <div class="prog-label">
-            <span>📐 มุมก้มคอเทียบลำตัว (RULA: 0–10 / 10–20 / &gt;20° · ISO 11226: 0–25°)</span>
-            <span id="neckPct">--</span>
-          </div>
+          <div class="prog-label"><span><i class="badge-dot" id="neckDot"></i> <span id="neckVal">มุมก้มคอ: --°</span></span><span id="neckPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="neckBar" style="width:0%"></div></div>
+          <small>คอเทียบกับลำตัว · RULA แบ่งที่ 10° และ 20° · ISO 11226 ยอมรับ 0–25°</small>
         </div>
         <div class="prog-wrap">
-          <div class="prog-label">
-            <span>📏 มุมเอียงศีรษะจากแนวดิ่ง (ISO 11226: 0–25° · ประมาณจากหู–ไหล่ ไม่ใช่ CVA)</span>
-            <span id="headPct">--</span>
-          </div>
+          <div class="prog-label"><span><i class="badge-dot" id="headDot"></i> <span id="headVal">มุมศีรษะ: --°</span></span><span id="headPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="headBar" style="width:0%"></div></div>
+          <small>ศีรษะเทียบกับแนวดิ่ง · ISO 11226 ยอมรับ 0–25° · ประมาณจากหูกับไหล่ ไม่ใช่ CVA</small>
         </div>
         <div class="prog-wrap">
-          <div class="prog-label">
-            <span>🔰 มุมลำตัวจากแนวดิ่ง (RULA / ISO 11226: 0–20 / 20–60 / &gt;60°)</span>
-            <span id="trunkPct">--</span>
-          </div>
+          <div class="prog-label"><span><i class="badge-dot" id="trunkDot"></i> <span id="trunkVal">ลำตัว: --°</span></span><span id="trunkPct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="trunkBar" style="width:0%"></div></div>
+          <small>ลำตัวเทียบกับแนวดิ่ง · RULA และ ISO 11226 แบ่งที่ 20° และ 60°</small>
         </div>
         <div class="prog-wrap">
-          <div class="prog-label">
-            <span>🌟 สรุปคอ–ลำตัว (คะแนน RULA ส่วน B และดัชนีของแอป)</span>
-            <span id="scorePct">--</span>
-          </div>
+          <div class="prog-label"><span>สรุปคอ–ลำตัว</span><span id="scorePct">--</span></div>
           <div class="prog-track"><div class="prog-fill" id="scoreBar" style="width:0%"></div></div>
+          <small>ดัชนี 0–100 เป็นการแปลงของแอป ไม่ใช่ค่ามาตรฐาน</small>
         </div>
-      </div>
+      </details>
     </section>
 
     <div>
-      <aside class="card">
-        <h2>🔍 ผลการประเมินท่าทางล่าสุด</h2>
-        <div id="analysisResult">
-          <div class="finding" style="color:var(--muted)">
-            กรุณานั่งหันข้างลำตัว (Sagittal Plane) ให้เห็น หู ไหล่ สะโพก แล้วกดปุ่ม "ถ่ายภาพวิเคราะห์" หรือ "อัปโหลดภาพถ่าย"
-          </div>
-        </div>
+      <aside class="card result-only">
+        <h2>ท่าที่ช่วยได้</h2>
+        <ul id="stretchList"></ul>
       </aside>
 
-      <aside class="card">
-        <h2>🤸 คำแนะนำการยืดและปรับสถานีงาน</h2>
-        <ul id="stretchList">
-          <li style="border-color:#94a3b8">
-            <strong>รอผลการสแกนสรีระ</strong>
-            ระบบจะวิเคราะห์ความตึงตัวของกล้ามเนื้อ และสร้างคำแนะนำปรับ Workstation และท่ายืดเหยียด
-          </li>
-        </ul>
+      <aside class="card result-only">
+        <h2>ผลที่บันทึกไว้ <button id="clearHistBtn" class="link">ล้าง</button></h2>
+        <div class="history-row" id="historyRow"></div>
+        <p class="hint">แตะเพื่อเปิดดูรูปเดิม ผลอยู่แค่ในหน้านี้ ปิดหน้าแล้วหาย</p>
       </aside>
 
-      <aside class="card">
-        <h2>📊 ประวัติการประเมินสรีระ</h2>
-        <div class="history-row" id="historyRow">
-          <p style="font-size:12.5px;color:var(--muted)">ยังไม่มีประวัติการบันทึก</p>
-        </div>
-        <div style="margin-top:10px; font-size:12.5px; color:var(--muted); display:flex; align-items:center; justify-content:space-between">
-          <span>🔔 สังเคราะห์เสียงเตือน:</span>
-          <select id="audioAlertSelect" style="border:1.5px solid #ccfbf1;border-radius:6px;padding:3px 6px;font:inherit;font-size:12px;background:#f8fafc">
-            <option value="on" selected>เปิดเสียงเตือน</option>
-            <option value="off">ปิดเสียงเตือน</option>
-          </select>
-        </div>
-      </aside>
+      <details class="card result-only">
+        <summary><h2>รายละเอียดตามเกณฑ์ RULA และ ISO</h2></summary>
+        <div id="analysisResult"></div>
+      </details>
 
-      <aside class="card">
-        <h2>📝 บันทึกข้อมูลและส่งออกรายงาน</h2>
-        <textarea id="notesBox" placeholder="ระบุบันทึกทางคลินิก เช่น ปวดสะบักร้าวขึ้นศีรษะ, นั่งพิมพ์งานเกิน 4 ชม..."></textarea>
-        <div class="btn-row" style="margin-top:10px">
-          <button id="exportBtn" class="secondary" style="font-size:12px">⬇ ส่งออกรายงานคลินิก HTML</button>
-          <button id="clearHistBtn" class="danger" style="font-size:12px">🗑 ล้างข้อมูล</button>
+      <details class="card result-only">
+        <summary><h2>จดอาการและบันทึกรายงาน</h2></summary>
+        <div class="chips" id="noteChips" aria-label="อาการที่พบบ่อย">
+          <button type="button">ปวดคอ</button><button type="button">ปวดบ่า</button><button type="button">ปวดหลังล่าง</button><button type="button">ปวดหัว</button><button type="button">นั่งนานเกิน 2 ชม.</button>
         </div>
-      </aside>
+        <textarea id="notesBox" aria-label="บันทึกอาการ" placeholder="แตะคำด้านบน หรือพิมพ์เพิ่มเอง"></textarea>
+        <button id="exportBtn" class="secondary" style="margin-top:10px">⬇ บันทึกรายงานลงเครื่อง</button>
+      </details>
     </div>
   </div>
-<p style="text-align:center;font-size:12.5px;color:var(--muted);margin-top:8px">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
+  <p class="foot">ผลจากกล้องเป็นค่าประมาณเพื่อคัดกรองท่าทาง ไม่ใช่การวินิจฉัยทางการแพทย์</p>
 </main>
 
-<div id="alertPill">⚠️ ท่าทางอยู่ในช่วงที่ไม่แนะนำ กรุณาปรับท่านั่ง</div>
+<dialog id="moreSheet" class="sheet" aria-label="ตัวเลือกเพิ่มเติม">
+  <button id="calibBtn" disabled>🎯 <span>ตั้งท่านี้เป็นท่าตรง<small>นั่งหลังตรง แล้วให้แอปวัดเทียบจากท่านี้</small></span></button>
+  <button id="switchCamera" disabled>🔄 <span>สลับกล้องหน้า / หลัง</span></button>
+  <label class="row">🔔 <span>เสียงเตือนเมื่อนั่งผิดท่านาน</span>
+    <select id="audioAlertSelect"><option value="on" selected>เปิด</option><option value="off">ปิด</option></select></label>
+  <button id="stop" class="danger" disabled>⏹ <span>ปิดกล้อง</span></button>
+  <button id="closeSheet" class="secondary">เสร็จ</button>
+</dialog>
+
+<div id="toast" class="toast" role="status"><span id="toastText"></span><button id="toastUndo" hidden>เลิกทำ</button></div>
+<div id="alertPill">⚠️ นั่งผิดท่านานแล้ว ลองขยับตัวหน่อย</div>
 
 <script type="module">
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
@@ -377,8 +425,9 @@ function playBeep(freq = 490, duration = 0.15) {
 
 function setStatus(text, type = "") {
   const el = $("status");
-  el.textContent = text;
-  el.className = type;
+  if (el.textContent !== text) el.textContent = text;
+  if (el.className !== type) el.className = type;
+  syncMode();
 }
 
 // มุมจากแนวดิ่งแบบมีเครื่องหมาย: + คือไปด้านหน้า, - คือไปด้านหลัง
@@ -502,6 +551,8 @@ function syncDashboard(neck, trunk, head, score) {
   trunkDot.style.background = trunkColor;
   headDot.style.background = headColor;
 
+  showVerdict(neck, head, trunk);
+
   const circ = 163.4;
   scoreArc.style.strokeDashoffset = (circ - (score / 100) * circ).toFixed(2);
   scoreArc.style.stroke = scoreColor;
@@ -541,7 +592,7 @@ function drawBiomechanicsSkeleton(pts, neck, trunk) {
 
 let visionFiles = null;
 async function createLandmarker(runningMode) {
-  setStatus("กำลังโหลด AI PoseLandmarker…");
+  setStatus("กำลังเตรียมตัวช่วยดูท่า… ครั้งแรกอาจใช้เวลาสักครู่");
   visionFiles ??= await FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
   );
@@ -579,22 +630,22 @@ function renderLoop(now) {
           drawBiomechanicsSkeleton(bioData.pts, bioData.neck, bioData.trunk);
           syncDashboard(bioData.neck, bioData.trunk, bioData.head, bioData.score);
           $("snapPhotoBtn").disabled = false;
-          setStatus("✅ แนวกระดูกสันหลังอยู่ในขอบเขตตรวจวัด — กดปุ่ม 'ถ่ายภาพวิเคราะห์' ได้");
+          setStatus("เห็นท่าชัดแล้ว กดถ่ายได้เลย");
         } else {
           $("snapPhotoBtn").disabled = true;
           setStatus(bioData?.occluded
-            ? "⚠️ เห็นหู ไหล่ หรือสะโพกไม่ชัด กรุณาขยับสิ่งที่บัง หรือถอยกล้องออก"
-            : "⚠️ นั่งหันข้างลำตัว (Sagittal Plane) ให้เห็น หู ไหล่ สะโพก", "warn");
+            ? "มีอะไรบังอยู่ ขอเห็นหู ไหล่ และสะโพกให้ครบ ลองถอยกล้องออก"
+            : "หันข้างให้กล้องอีกนิด", "warn");
         }
       } else {
         $("snapPhotoBtn").disabled = true;
-        setStatus("⚠️ ไม่พบจุดกายวิภาคในเฟรมภาพ", "warn");
+        setStatus("ยังไม่เห็นคนในภาพ ลองขยับเข้ามาในกรอบ", "warn");
       }
     }
     raf = requestAnimationFrame(renderLoop);
   } catch (err) {
     stopCamera();
-    setStatus("สตรีมมิงขัดข้อง: " + err.message, "error");
+    setStatus("กล้องหยุดทำงาน ลองเปิดใหม่: " + err.message, "error");
   }
 }
 
@@ -608,7 +659,7 @@ async function startCamera() {
 
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("จำเป็นต้องใช้งานผ่าน HTTPS หรือ localhost");
+      throw new Error("เบราว์เซอร์นี้ไม่ให้เว็บใช้กล้อง");
     }
 
     await ensureModelLoaded();
@@ -628,10 +679,10 @@ async function startCamera() {
     $("switchCamera").disabled = false;
     $("calibBtn").disabled = false;
     raf = requestAnimationFrame(renderLoop);
-    setStatus("✅ กล้องพร้อมทำงาน — จัดตำแหน่งนั่งหันข้างระนาบสายตา");
+    setStatus("กล้องพร้อมแล้ว นั่งหันข้างได้เลย");
   } catch (err) {
     stopCamera();
-    setStatus("เกิดข้อผิดพลาดในการเริ่มระบบ: " + err.message, "error");
+    setStatus((err.name === "NotAllowedError" ? "ยังไม่ได้อนุญาตให้ใช้กล้อง กดอนุญาตในเบราว์เซอร์แล้วลองใหม่" : "เปิดกล้องไม่ได้: " + err.message), "error");
   } finally {
     isLoading = false;
     $("start").disabled = Boolean(stream);
@@ -653,21 +704,24 @@ function stopCamera() {
   $("calibBtn").disabled = true;
   $("resumeBtn").style.display = "none";
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  setStatus("ปิดกล้องเรียบร้อย");
+  document.body.classList.remove("has-image");
+  $("verdict").hidden = true;
+  setStatus("ปิดกล้องแล้ว");
 }
 
-$("start").onclick = () => { facingMode = "user"; startCamera(); };
+$("start").onclick = () => startCamera();
 $("stop").onclick = stopCamera;
 $("switchCamera").onclick = async () => {
   facingMode = facingMode === "user" ? "environment" : "user";
+  prefs.set("camera", facingMode);
   stopCamera();
   await startCamera();
 };
 
 /* ─── Calibrate ท่าตั้งต้น ─── */
 $("calibBtn").onclick = () => {
-  overlayTitle.textContent = "ตรวจสอบท่าตั้งต้น (Neutral Posture)";
-  overlaySub.textContent = "ยืดหลังตรง มองตรงระนาบสายตา (หูตรงกับหัวไหล่)";
+  overlayTitle.textContent = "ตั้งท่าตรง";
+  overlaySub.textContent = "นั่งหลังตรง มองตรงไปข้างหน้า";
   overlay.classList.add("show");
   let count = 3;
   overlayCountdown.textContent = count;
@@ -682,7 +736,7 @@ $("calibBtn").onclick = () => {
     overlay.classList.remove("show");
 
     if (!latestLandmarks) {
-      setStatus("Calibrate ไม่สำเร็จ: ไม่พบบุคคลในภาพ", "warn");
+      setStatus("ยังตั้งท่าตรงไม่ได้ เพราะไม่เห็นคนในภาพ", "warn");
     } else {
       const view = analyzeViewOrientation(latestLandmarks);
       if (view.isSagittal && isSideVisible(latestLandmarks, view.side)) {
@@ -699,17 +753,16 @@ $("calibBtn").onclick = () => {
         // ยอมให้ตั้งศูนย์เฉพาะท่าที่ใกล้ตั้งตรง (12° / 10° เป็นค่าที่แอปกำหนด)
         if (Math.abs(testHead) > 12 || Math.abs(testTrunk) > 10) {
           playBeep(250, 0.4);
-          setStatus(`❌ Calibrate ไม่ผ่าน: ศีรษะเอียง ${testHead.toFixed(0)}° ลำตัวเอียง ${testTrunk.toFixed(0)}° (ไม่อนุญาตให้จดจำท่าที่ผิดรูปเป็นเกณฑ์ปกติ)`, "error");
-          alert("ท่าตั้งต้นยังไม่ตรง:\nระบบไม่อนุญาตให้ Calibrate ในขณะที่คอก้มหรือหลังค่อม เนื่องจากจะทำให้ระบบจดจำสรีระที่ผิดรูปเป็นศูนย์\n\nกรุณายืดหลังตรงและมองตรงไปข้างหน้าแล้ว Calibrate ใหม่อีกครั้ง");
+          setStatus("ยังนั่งไม่ตรง จึงยังไม่ได้ตั้งค่า ยืดหลังแล้วลองใหม่", "warn");
         } else {
           // ผ่านเกณฑ์มาตรฐาน: อนุญาตให้บันทึก Baseline เล็กน้อยเพื่อชดเชยมุมเอียงของเลนส์กล้อง
           baselineOffset = { head: testHead, trunk: testTrunk };
           smoothAngles = { neck: 0, trunk: 0, head: 0 };
           playBeep(880, 0.2);
-          setStatus("🎯 Calibrate สำเร็จ: ใช้ท่านี้เป็นจุดอ้างอิง 0°");
+          setStatus("ตั้งท่าตรงแล้ว");
         }
       } else {
-        setStatus("Calibrate ไม่สำเร็จ: กรุณาหันข้างให้เห็นจุดสังเกตชัดเจน", "warn");
+        setStatus("ยังตั้งท่าตรงไม่ได้ หันข้างให้เห็นหู ไหล่ และสะโพกก่อน", "warn");
       }
     }
   }, 1000);
@@ -719,8 +772,8 @@ $("calibBtn").onclick = () => {
 $("snapPhotoBtn").onclick = () => {
   if (!latestLandmarks || !stream) return;
 
-  overlayTitle.textContent = "กำลังถ่ายภาพวิเคราะห์…";
-  overlaySub.textContent = "รักษานิ่งไว้สักครู่";
+  overlayTitle.textContent = "กำลังจะถ่าย";
+  overlaySub.textContent = "อยู่นิ่งๆ แป๊บเดียว";
   overlay.classList.add("show");
   let count = 2;
   overlayCountdown.textContent = count;
@@ -736,6 +789,7 @@ $("snapPhotoBtn").onclick = () => {
 
     // ทำการ Freeze และสกัดข้อมูลจากภาพนิ่งทันที
     isFrozen = true;
+    alertPill.classList.remove("show");
     $("snapPhotoBtn").disabled = true;
     $("resumeBtn").style.display = "inline-flex";
 
@@ -744,7 +798,7 @@ $("snapPhotoBtn").onclick = () => {
       isFrozen = false;
       $("snapPhotoBtn").disabled = false;
       $("resumeBtn").style.display = "none";
-      setStatus("⚠️ ถ่ายไม่สำเร็จ กรุณาหันข้างให้เห็น หู ไหล่ สะโพก แล้วลองใหม่", "warn");
+      setStatus("ถ่ายไม่ติด หันข้างให้เห็นหู ไหล่ และสะโพก แล้วลองใหม่", "warn");
       return;
     }
 
@@ -764,7 +818,8 @@ $("snapPhotoBtn").onclick = () => {
     syncDashboard(neck, trunk, head, score);
     playBeep(660, 0.15);
 
-    setStatus(`📸 ถ่ายภาพและวิเคราะห์สำเร็จ! ดัชนี: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, ศีรษะ ${head.toFixed(1)}°)`);
+    setStatus("ถ่ายแล้ว เลื่อนลงดูท่าที่ช่วยได้");
+    navigator.vibrate?.(40);
   }, 1000);
 };
 
@@ -778,7 +833,7 @@ $("resumeBtn").onclick = () => {
   isFrozen = false;
   $("resumeBtn").style.display = "none";
   if (stream) $("snapPhotoBtn").disabled = false;
-  setStatus("สลับกลับสู่โหมดตรวจวัดสดแบบ Real-time");
+  setStatus("กลับมากล้องสดแล้ว");
 };
 
 /* ─── ปุ่มอัปโหลดรูปภาพเพื่อนำมาวิเคราะห์ข้อมูล (File Upload Analysis) ─── */
@@ -791,12 +846,12 @@ fileInput.onchange = async e => {
   try {
     await ensureImageModelLoaded();
   } catch (err) {
-    setStatus("โหลด AI ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่: " + err.message, "error");
+    setStatus("โหลดไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่: " + err.message, "error");
     return;
   }
 
   const img = new Image();
-  img.onerror = () => setStatus("❌ เปิดไฟล์ภาพนี้ไม่ได้", "error");
+  img.onerror = () => setStatus("เปิดรูปนี้ไม่ได้ ลองรูปอื่น", "error");
   const reader = new FileReader();
 
   reader.onload = ev => {
@@ -817,15 +872,15 @@ fileInput.onchange = async e => {
       const points = result.landmarks[0] || null;
 
       if (!points) {
-        setStatus("❌ ไม่พบบุคคลในรูปภาพ กรุณาใช้ภาพถ่ายเต็มตัวส่วนบนที่คมชัด", "error");
+        setStatus("ไม่เห็นคนในรูป ลองรูปที่ชัดและเห็นตั้งแต่ศีรษะถึงสะโพก", "error");
         return;
       }
 
       const bioData = extractBiomechanicalData(points, false, false);
       if (!bioData || !bioData.isSagittal) {
         setStatus(bioData?.occluded
-          ? "❌ เห็นหู ไหล่ หรือสะโพกในภาพไม่ชัด กรุณาใช้ภาพที่ไม่มีสิ่งบัง"
-          : "❌ รูปภาพต้องเป็นมุมมองระนาบข้าง (Sagittal Plane) เท่านั้น", "warn");
+          ? "เห็นหู ไหล่ หรือสะโพกไม่ชัด ลองรูปที่ไม่มีอะไรบัง"
+          : "ต้องเป็นรูปถ่ายจากด้านข้าง", "warn");
         return;
       }
 
@@ -841,7 +896,7 @@ fileInput.onchange = async e => {
       syncDashboard(neck, trunk, head, score);
       playBeep(660, 0.15);
 
-      setStatus(`📁 วิเคราะห์ภาพถ่ายสำเร็จ! คะแนน: ${score}/100 (ก้มคอ ${neck.toFixed(1)}°, ศีรษะ ${head.toFixed(1)}°, ลำตัว ${trunk.toFixed(1)}°)`);
+      setStatus("ดูรูปให้แล้ว เลื่อนลงดูท่าที่ช่วยได้");
     };
     img.src = ev.target.result;
   };
@@ -851,6 +906,7 @@ fileInput.onchange = async e => {
 
 /* ─── รายงานผลและการยศาสตร์ ─── */
 function renderClinicalFindings(neck, trunk, head, score) {
+  document.body.classList.add("has-result", "has-image");
   const findings = [];
 
   const a = assessPosture(neck, head, trunk);
@@ -881,38 +937,38 @@ function renderTherapeuticProgram(neck, trunk, head) {
   const exercises = [];
 
   exercises.push({
-    name: "🙆 Chin Tuck (Craniocervical Flexion)",
-    target: "กระตุ้นกลุ่ม Deep Cervical Flexors (Longus Colli)",
+    name: "🙆 เก็บคาง (Chin Tuck)",
+    target: "ฝึกกล้ามเนื้อคอมัดลึก",
     desc: "เก็บคางถอยหลังในแนวระนาบ ไม่ก้มหรือเงยหน้า ค้างไว้ 5 วินาที × 10 ครั้ง เพื่อคืนแนวดัดโค้งกระดูกคอ"
   });
 
   if (neck > ERGO_LIMITS.NECK_RULA_1 || head > ERGO_LIMITS.HEAD_ISO) {
     exercises.push({
-      name: "🤕 Upper Trapezius & Levator Scapulae Stretch",
-      target: "คลายกล้ามเนื้อคอด้านหลังที่หดสั้น (Facilitated)",
+      name: "🙂 เอียงคอยืดบ่า",
+      target: "คลายบ่าและคอด้านหลัง",
       desc: "เอียงศีรษะ 45 องศาไปทางด้านข้าง ใช้มือประคองศีรษะเบาๆ ค้างไว้ 20 วินาที × 3 เซต เพื่อลดแรงกดทับท้ายทอย"
     });
     exercises.push({
-      name: "🖥️ การปรับสถานีงาน: ระดับจอภาพ (แนวทาง OSHA)",
-      target: "การยศาสตร์เชิงกายภาพ (Physical Ergonomics)",
+      name: "🖥️ ปรับระดับจอ",
+      target: "ตามแนวทาง OSHA",
       desc: "ปรับขอบบนของจอภาพให้อยู่ระดับสายตาหรือต่ำกว่าเล็กน้อย ระยะห่างราว 50-100 ซม. เพื่อให้จุดกึ่งกลางจอทำมุมกด 15°-20° ต่ำกว่าสายตา"
     });
   }
 
   if (trunk > ERGO_LIMITS.TRUNK_LOW) {
     exercises.push({
-      name: "🚪 Doorway Pectoral Stretch",
-      target: "ยืดกล้ามเนื้อหน้าอก Pectoralis Major & Minor",
-      desc: "กางแขนทาบกรอบประตู ก้าวขาไปข้างหน้าเพื่อเปิดหน้าอก ค้างไว้ 20-30 วินาที เพื่อแก้ไขภาวะไหล่ห่อ (Scapular Protraction)"
+      name: "🚪 ยืดอกกับกรอบประตู",
+      target: "คลายกล้ามเนื้อหน้าอก",
+      desc: "กางแขนทาบกรอบประตู ก้าวขาไปข้างหน้าเพื่อเปิดหน้าอก ค้างไว้ 20-30 วินาที เพื่อแก้ไขภาวะไหล่ห่อ "
     });
     exercises.push({
-      name: "🪑 Seated Thoracic Extension & Retraction",
-      target: "ฟื้นฟูกล้ามเนื้อ Middle/Lower Trapezius และ Rhomboids",
+      name: "🪑 แอ่นหลังส่วนบนบนเก้าอี้",
+      target: "ฝึกหลังส่วนบน",
       desc: "ประสานมือหลังศีรษะ แอ่นกระดูกสันหลังส่วนอกพาดพนักพิง หายใจเข้าลึกๆ ค้างไว้ 5 วินาที ทำซ้ำ 5 ครั้ง"
     });
     exercises.push({
-      name: "💺 การเสริม Lumbar Support",
-      target: "คงแนวโค้ง Lumbar Lordosis",
+      name: "💺 หนุนหลังส่วนล่าง",
+      target: "ช่วยให้หลังล่างไม่งอ",
       desc: "ปรับพนักพิงหลังให้เอนทำมุม 95°-110° พร้อมเสริมเบาะหนุนบริเวณบั้นเอวให้เต็มส่วนเว้า ปรับสะโพกทำมุม 90°-100°"
     });
   }
@@ -927,14 +983,14 @@ function renderTherapeuticProgram(neck, trunk, head) {
 
 function renderHistory() {
   if (!sessionHistory.length) {
-    $("historyRow").innerHTML = `<p style="font-size:12.5px;color:var(--muted)">ยังไม่มีประวัติการบันทึก</p>`;
+    $("historyRow").innerHTML = `<p style="font-size:12.5px;color:var(--muted)">ยังไม่มีผลที่บันทึก</p>`;
     return;
   }
   $("historyRow").innerHTML = sessionHistory.map((item, idx) => {
     const timeStr = new Date(item.ts).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
     const col = item.score >= 80 ? "#16a34a" : item.score >= 60 ? "#d97706" : "#dc2626";
     return `
-      <div class="hist-chip" data-idx="${idx}" title="คลิกเพื่อตรวจสอบข้อมูลและโครงกระดูกของบันทึกนี้">
+      <div class="hist-chip" data-idx="${idx}" role="button" tabindex="0" title="เปิดดูผลนี้">
         <span class="chip-score" style="color:${col}">${item.score}</span>
         <span class="chip-time">${timeStr}</span>
       </div>
@@ -942,6 +998,7 @@ function renderHistory() {
   }).join("");
 
   $("historyRow").querySelectorAll(".hist-chip").forEach(chip => {
+    chip.onkeydown = e => { if (e.key === "Enter") chip.click(); };
     chip.onclick = () => {
       const entry = sessionHistory[+chip.dataset.idx];
       const img = new Image();
@@ -954,7 +1011,7 @@ function renderHistory() {
         ctx.drawImage(img, 0, 0);
         renderClinicalFindings(entry.neck, entry.trunk, entry.head, entry.score);
         syncDashboard(entry.neck, entry.trunk, entry.head, entry.score);
-        setStatus(`🔍 กำลังเรียกดูภาพนิ่งย้อนหลัง (คะแนนรวม: ${entry.score}) — กด "สแกนกล้องสดต่อ" เพื่อทำงานต่อ`);
+        setStatus("กำลังดูผลเดิม");
       };
       img.src = entry.snapshot;
     };
@@ -962,14 +1019,15 @@ function renderHistory() {
 }
 
 $("clearHistBtn").onclick = () => {
+  const old = sessionHistory;
   sessionHistory = [];
   renderHistory();
-  setStatus("ล้างประวัติการประเมินเรียบร้อยแล้ว");
+  toast("ล้างผลที่บันทึกไว้แล้ว", () => { sessionHistory = [...sessionHistory, ...old].slice(0, 10); renderHistory(); });
 };
 
 $("exportBtn").onclick = () => {
   if (!sessionHistory.length) {
-    setStatus("ไม่มีข้อมูลสำหรับส่งออก กรุณาบันทึกภาพนิ่งอย่างน้อย 1 ครั้ง", "warn");
+    setStatus("ถ่ายหรือเลือกรูปก่อน แล้วค่อยบันทึกรายงาน", "warn");
     return;
   }
   const latest = sessionHistory[0];
@@ -1014,6 +1072,81 @@ $("exportBtn").onclick = () => {
   a.click();
   URL.revokeObjectURL(url);
 };
+
+
+/* ─── UI ─── */
+const prefs = {
+  get(k, d) { try { return localStorage.getItem("posture." + k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("posture." + k, v); } catch {} }
+};
+function syncMode() {
+  document.body.dataset.mode = !stream ? "idle" : isFrozen ? "frozen" : "live";
+}
+let toastTimer = null;
+function toast(text, undo) {
+  $("toastText").textContent = text;
+  $("toastUndo").hidden = !undo;
+  $("toastUndo").onclick = () => { undo?.(); $("toast").classList.remove("show"); };
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), undo ? 6000 : 2500);
+}
+// สรุปเป็นภาษาคน: บอกจุดที่ควรแก้ก่อนเพียงเรื่องเดียว
+function verdictOf(neck, head, trunk) {
+  const n = rulaNeck(neck), nl = Math.max(isoNeck(neck), n === 1 ? 0 : n === 4 ? 2 : 1), tl = isoTrunk(trunk);
+  if (tl >= nl && tl > 0) return trunk < 0
+    ? [1, "เอนหลังอยู่", "ใช้ได้ถ้ามีพนักพิงรองรับหลังและศีรษะ"]
+    : [tl, tl === 2 ? "ตัวโน้มไปข้างหน้ามาก" : "ตัวโน้มไปข้างหน้า", "เลื่อนเก้าอี้เข้าหาโต๊ะ แล้วพิงพนัก"];
+  if (n === 4) return [2, "เงยคออยู่", "ลดจอลง หรือขยับเข้าใกล้จออีกนิด"];
+  if (nl > 0) return [nl, nl === 2 ? "ก้มคอมากไป" : "ก้มคอเล็กน้อย", "ยกจอให้ขอบบนอยู่ราวระดับสายตา"];
+  if (isoHead(head) > 0) return [1, "ศีรษะเอียงจากแนวตรง", "ตั้งศีรษะให้หูอยู่เหนือไหล่"];
+  return [0, "ท่านี้ดีแล้ว", "อย่าลืมลุกขยับตัวเป็นระยะ"];
+}
+function showVerdict(neck, head, trunk) {
+  const [level, title, tip] = verdictOf(neck, head, trunk);
+  $("verdict").hidden = false;
+  $("verdict").dataset.level = level;
+  $("verdictIcon").textContent = ["✅", "⚠️", "🔴"][level];
+  $("verdictTitle").textContent = title;
+  $("verdictTip").textContent = tip;
+}
+
+facingMode = prefs.get("camera", "user");
+$("audioAlertSelect").value = prefs.get("sound", "on");
+$("audioAlertSelect").addEventListener("change", e => prefs.set("sound", e.target.value));
+$("numbers").open = prefs.get("numbers", "0") === "1";
+$("numbers").addEventListener("toggle", e => prefs.set("numbers", e.target.open ? "1" : "0"));
+
+const sheet = $("moreSheet");
+$("moreBtn").onclick = () => sheet.showModal();
+$("closeSheet").onclick = () => sheet.close();
+sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
+["calibBtn", "switchCamera", "stop"].forEach(id => $(id).addEventListener("click", () => sheet.close()));
+
+$("noteChips").addEventListener("click", e => {
+  const chip = e.target.closest("button");
+  if (!chip) return;
+  const box = $("notesBox"), items = box.value.split(/,\s*/).filter(Boolean), t = chip.textContent;
+  const on = !items.includes(t);
+  box.value = (on ? [...items, t] : items.filter(x => x !== t)).join(", ");
+  chip.setAttribute("aria-pressed", on);
+});
+
+// แตะภาพสองครั้งเพื่อสลับกล้อง
+$("camWrap").addEventListener("dblclick", () => { if (stream && !isFrozen) $("switchCamera").click(); });
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || sheet.open) return;
+  if (e.target.closest("input, textarea, select, summary") || (e.key === " " && e.target.closest("button"))) return;
+  const press = id => { if (!$(id).disabled) { e.preventDefault(); $(id).click(); } };
+  const mode = document.body.dataset.mode;
+  if (e.code === "Space") press(mode === "idle" ? "start" : mode === "live" ? "snapPhotoBtn" : "resumeBtn");
+  else if (e.code === "KeyU") press("uploadPhotoBtn");
+  else if (e.code === "KeyF") press("switchCamera");
+  else if (e.code === "KeyC") press("calibBtn");
+  else if (e.key === "Escape" && stream) press("stop");
+});
+syncMode();
 
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopCamera(); });
 window.addEventListener("pagehide", stopCamera);
